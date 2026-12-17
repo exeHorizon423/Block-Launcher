@@ -796,6 +796,9 @@ fn build_stream_with_config<T: cpal::SizedSample + cpal::FromSample<f32>>(
     let rate = config.sample_rate.0.max(1);
     let channels = (config.channels as usize).max(1);
     let mut scratch = Vec::with_capacity(4096);
+    // What the game plays is the reference the voice chat takes out of the
+    // microphone, so it is not sent to the other players.
+    let mut played = crate::echo::RefWriter::default();
     let on_error = mixer.clone();
     let stream = device.build_output_stream(
         config,
