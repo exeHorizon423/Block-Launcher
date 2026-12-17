@@ -895,6 +895,7 @@ impl Game<'_> {
                     y,
                     !voice.mic,
                     talking,
+                    self.voice.connected(),
                 );
             }
         }

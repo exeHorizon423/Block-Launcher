@@ -29,9 +29,14 @@ A fork of VOLT UI Bypass Edition, built on the Horizon engine.
 key and package name), so your data stays.
 
 ### Voice chat
-- The old in-game voice chat (and Volt Replay) has been **removed**, and every voice chat bug it had went
-  with it.
-- A new voice chat is being built from scratch for ARM64. It is not in this build yet.
+- Proximity voice chat with password-protected groups, push-to-talk or voice activation, a setup
+  guide and per-player volume. It works on servers that run the BLOCK LAUNCHER voice plugin
+  (`voice-plugin/`); without it the microphone stays red.
+- Your microphone sends only **your own voice**: game sounds are cancelled, background noise is removed,
+  and the gate needs speech-like sound at close range, so people or a TV in the background stay out.
+- A small microphone badge shows the state at a glance: **red** when not connected to a voice
+  server, red with a slash when muted, grey when connected and quiet, **green** while you talk.
+- Icons are our own artwork. Simple Voice Chat's artwork is all-rights-reserved, so it is not copied.
 
 ### Maps (new)
 - **Map Import:** pick a map `.zip`; the launcher unpacks it into your single-player worlds by

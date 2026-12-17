@@ -166,13 +166,15 @@ impl Game<'_> {
         if v.enabled && self.title.is_none() {
             self.draw_voice_group_heads(batch);
         }
-        if !v.enabled || self.title.is_some() || !self.voice.connected() {
+        if !v.enabled || self.title.is_some() {
             return;
         }
         let Some((cam, yaw, pitch, fov)) = self.locator_camera else {
             return;
         };
-        for mob in &self.mobs {
+        let connected = self.voice.connected();
+        // Other players' icons come from the voice server: none without it.
+        for mob in self.mobs.iter().filter(|_| connected) {
             let Some(&uuid) = remote.level_players.get(&(mob.id as i32)) else {
                 continue;
             };
@@ -234,11 +236,11 @@ impl Game<'_> {
             if p.in_front && p.on_screen && p.distance >= 0.5 {
                 let muted = !v.mic;
                 let talking = !muted && self.voice.self_talking();
-                let icon = if talking {
-                    (VoiceIcon::Mic, voice_icons::MIC_ON, false)
-                } else {
-                    (VoiceIcon::Mic, voice_icons::MIC_OFF, muted)
-                };
+                let icon = (
+                    VoiceIcon::Mic,
+                    voice_icons::mic_colour(connected, muted, talking),
+                    muted,
+                );
                 self.draw_name_icons(batch, p.screen_x, p.screen_y, vec![icon]);
             }
         }

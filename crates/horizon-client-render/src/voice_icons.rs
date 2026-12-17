@@ -196,9 +196,22 @@ pub fn draw(
     }
 }
 
-/// The in-game badge: a black translucent plate with the microphone. Muted
-/// (or voice off) shows the red slash and edge; talking turns white.
+/// The in-game badge: a small dark-grey plate with the microphone, in
+/// Simple Voice Chat's spirit (our own artwork). The microphone is red while
+/// the voice link is down (not installed on the server, or not connected yet)
+/// and with a slash when muted; once connected it is light grey, and green
+/// while you talk.
 pub const BADGE: f32 = 20.0;
+
+pub fn mic_colour(connected: bool, muted: bool, talking: bool) -> u32 {
+    if !connected || muted {
+        MIC_OFF
+    } else if talking {
+        MIC_ON
+    } else {
+        LIGHT
+    }
+}
 
 pub fn draw_badge(
     batch: &mut HudBatch,
@@ -207,16 +220,15 @@ pub fn draw_badge(
     y: f32,
     muted: bool,
     talking: bool,
+    connected: bool,
 ) {
-    // A brown plate with a white edge. The microphone is green only while
-    // you talk with the mic on; silent or muted it is red.
-    batch.fill(atlas, x, y, BADGE, BADGE, rgba(92, 58, 30, 190));
-    let edge = 0xFFFFFFFF;
+    batch.fill(atlas, x, y, BADGE, BADGE, rgba(36, 36, 36, 200));
+    let edge = rgba(200, 200, 200, 255);
     batch.fill(atlas, x, y, BADGE, 1.0, edge);
     batch.fill(atlas, x, y + BADGE - 1.0, BADGE, 1.0, edge);
     batch.fill(atlas, x, y, 1.0, BADGE, edge);
     batch.fill(atlas, x + BADGE - 1.0, y, 1.0, BADGE, edge);
-    let col = if !muted && talking { MIC_ON } else { MIC_OFF };
+    let col = mic_colour(connected, muted, talking && !muted);
     draw(
         batch,
         atlas,
@@ -259,6 +271,17 @@ mod tests {
         assert!(x <= 380.0 && y <= 200.0 - 88.0);
         let (x, y) = badge_origin(2.0, -1.0, 400.0, 200.0);
         assert!(x <= 380.0 && y == 0.0);
+    }
+
+    #[test]
+    fn the_microphone_is_red_until_the_voice_link_is_up() {
+        // Not connected: red whatever else is true, never green.
+        assert_eq!(mic_colour(false, false, true), MIC_OFF);
+        assert_eq!(mic_colour(false, false, false), MIC_OFF);
+        // Connected: muted red, idle light, talking green.
+        assert_eq!(mic_colour(true, true, true), MIC_OFF);
+        assert_eq!(mic_colour(true, false, false), LIGHT);
+        assert_eq!(mic_colour(true, false, true), MIC_ON);
     }
 
     #[test]

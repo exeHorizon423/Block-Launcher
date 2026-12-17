@@ -5317,7 +5317,15 @@ impl OptionsUi {
                 style::WHITE,
             );
         }
-        voice_icons::draw_badge(batch, atlas, badge[0], badge[1], !s.extras.voice.mic, false);
+        voice_icons::draw_badge(
+            batch,
+            atlas,
+            badge[0],
+            badge[1],
+            !s.extras.voice.mic,
+            false,
+            true,
+        );
         if grabbed(2, badge) {
             style::ring(
                 batch,
@@ -5526,8 +5534,9 @@ impl OptionsUi {
                     };
                     if let (Some((glyph, on, _)), true) = (icon, wd.w < 40.0) {
                         let col = if matches!(act, Act::VoiceMic) {
-                            // The microphone is green when open, red when muted.
-                            if on {
+                            // Green only when open AND the voice link is up;
+                            // red when muted or not connected to a server.
+                            if on && self.voice_view.status.starts_with("Connected") {
                                 crate::voice_icons::MIC_ON
                             } else {
                                 crate::voice_icons::MIC_OFF
