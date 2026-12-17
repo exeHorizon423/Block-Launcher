@@ -82,7 +82,7 @@ public final class VoltVoicePlugin extends JavaPlugin implements Listener, Plugi
 
         if (getCommand("voltvoice") != null) {
             getCommand("voltvoice").setExecutor(this::onVoltVoiceCommand);
-            getCommand("voltvoice").setTabCompleter((s, c, l, a) -> a.length == 1 ? List.of("reload", "status") : List.<String>of());
+            getCommand("voltvoice").setTabCompleter((s, c, l, a) -> a.length == 1 ? List.of("status", "reload", "version", "help") : List.<String>of());
         }
 
         VoiceSettings s = settings;
@@ -334,7 +334,14 @@ public final class VoltVoicePlugin extends JavaPlugin implements Listener, Plugi
         switch (sub) {
             case "reload" -> reload(sender);
             case "status" -> status(sender);
-            default -> sender.sendMessage(Component.text("Usage: /" + label + " <reload|status>"));
+            case "version" -> sender.sendMessage(Component.text("Block Voice " + getPluginMeta().getVersion()
+                    + " (protocol and plugin channel unchanged: works with every BLOCK LAUNCHER build)."));
+            default -> {
+                sender.sendMessage(Component.text("Block Voice commands:"));
+                sender.sendMessage(Component.text("  /" + label + " status   sessions, groups, UDP port and clean-up counters"));
+                sender.sendMessage(Component.text("  /" + label + " reload   re-read config.yml (a UDP port change needs a restart)"));
+                sender.sendMessage(Component.text("  /" + label + " version  plugin version"));
+            }
         }
         return true;
     }

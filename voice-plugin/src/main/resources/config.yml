@@ -1,5 +1,5 @@
 # ============================================================================
-#                              V O L T   V O I C E
+#                              B L O C K   V O I C E
 # ============================================================================
 #
 #   IMPORTANT: open the UDP port below (udp.port, default 24454) in your
@@ -8,7 +8,7 @@
 #
 #   Quick checklist:
 #     1. In your hosting panel, add a UDP port / allocation: 24454
-#     2. Players join with their VOLT launcher; voice connects by itself.
+#     2. Players join with their BLOCK LAUNCHER; voice connects by itself.
 #     3. Voice not working?  Run "/voltvoice status" and check the port above.
 #
 # ============================================================================
@@ -31,7 +31,7 @@ voice:
   # --- V21 Advanced Clear Voice ----------------------------------------------
   # The server cleans each speaker's voice ONCE when it arrives, then relays the
   # same clear audio to every listener (so the cost does not grow with listeners).
-  # It works on top of the noise removal the VOLT launcher already does on the phone
+  # It works on top of the noise removal the BLOCK LAUNCHER already does on the phone
   # and also helps players on older launcher builds.
   # Set processing.enabled: false to relay audio untouched, exactly like older versions.
   processing:
@@ -39,12 +39,12 @@ voice:
     high-pass-hz: 100          # cuts wind, fan rumble and handling noise below this pitch. 0 = off.
     noise-gate:                # turns down hiss and noise between words (never to total silence)
       enabled: true
-      snr-db: 7                # how far above the speaker's own noise floor speech must be. Higher = stricter (try 9-12 for noisy rooms).
+      snr-db: 9                # how far above the speaker's own noise floor speech must be. Higher = stricter (9 suits most rooms; try 12 for very noisy ones, 7 for quiet ones).
       max-reduction-db: 22     # the most a noise frame is turned down. Lower = more natural, higher = quieter background.
       hangover-ms: 200         # keep the voice open this long after a word ends, so word endings are not cut
     background-voices:         # quiet voices behind the microphone, much softer than the main speaker
       enabled: true
-      dominance-db: 15         # voices this far below the main speaker are turned down. Smaller = stricter (try 12), larger = safer for whispering (try 20).
+      dominance-db: 12         # voices this far below the main speaker are turned down. Smaller = stricter (10 is very strict), larger = safer for whispering (try 18).
     normalize:                 # steady loudness for every speaker
       enabled: true
       target-rms: 3000         # the speech level aimed for (500-8000)

@@ -34,7 +34,7 @@ public record DspSettings(
 
     /** The defaults of config.yml: clear, natural, conservative. */
     public static final DspSettings DEFAULT =
-            new DspSettings(true, 100, true, 7.0, 22.0, 200, true, 15.0, true, 3000, 12.0, 6.0, true);
+            new DspSettings(true, 100, true, 9.0, 22.0, 200, true, 12.0, true, 3000, 12.0, 6.0, true);
 
     /** Everything off: audio is relayed untouched. */
     public static final DspSettings OFF =

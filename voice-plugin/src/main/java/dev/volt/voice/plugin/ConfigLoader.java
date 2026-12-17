@@ -55,7 +55,7 @@ final class ConfigLoader {
             errors.add("voice.processing.high-pass-hz must be from 0 (off) to 400 (it is " + hp + "). 100 is a good value.");
         }
         if (snr < 1 || snr > 30) {
-            errors.add("voice.processing.noise-gate.snr-db must be from 1 to 30 (it is " + snr + "). 7 is a good value.");
+            errors.add("voice.processing.noise-gate.snr-db must be from 1 to 30 (it is " + snr + "). 9 is a good value.");
         }
         if (reduction < 3 || reduction > 40) {
             errors.add("voice.processing.noise-gate.max-reduction-db must be from 3 to 40 (it is " + reduction + ").");

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.volt"
-version = "21.0.0"
+version = "21.1.0"
 
 repositories {
     mavenCentral()
