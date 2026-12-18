@@ -97,6 +97,35 @@ pub fn set_zoom_installed(home: &Path, install: bool) -> io::Result<()> {
     set_installed(home, "zoom", install)
 }
 
+/// Name of the file that records that a profile has been set to "every mod
+/// off by default" (BLOCK Launcher: mods are downloaded from the Mods page).
+const DEFAULT_OFF_MARKER: &str = "block-mods-default-off-v1";
+
+/// One time per profile, turns every woven and compiled-in mod off. A mod the
+/// player explicitly turned on (a `true` line) stays on; settings and keys are
+/// kept. After this, mods only run when the player turns them on in the Mods page.
+pub fn apply_default_off(home: &Path) {
+    let marker = home.join(DEFAULT_OFF_MARKER);
+    if marker.exists() {
+        return;
+    }
+    let _ = fs::create_dir_all(home);
+    let mut list = super::mod_list::ModList::load(home);
+    for &(id, _) in WOVEN {
+        if !list.enabled.contains(id) {
+            list.disabled.insert(id.to_owned());
+        }
+    }
+    for &(id, _, _) in BUNDLED {
+        if installed(home, id) && !list.enabled.contains(id) {
+            list.disabled.insert(id.to_owned());
+        }
+    }
+    if list.try_save(home).is_ok() {
+        let _ = fs::write(marker, b"1");
+    }
+}
+
 /// Installs or removes only a compiled-in mod. User settings are retained.
 pub fn set_installed(home: &Path, id: &str, install: bool) -> io::Result<()> {
     let marker = marker(home, id)
@@ -188,6 +217,29 @@ mod tests {
         set_zoom_installed(&dir, false).unwrap();
         assert!(!zoom_installed(&dir));
         assert_eq!(super::super::mod_list::ModList::load(&dir), list);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn default_off_turns_woven_mods_off_once_and_keeps_explicit_choices() {
+        let dir = std::env::temp_dir().join(format!("block-default-off-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(super::super::mod_list::FILE), "mod.jei:true\n").unwrap();
+        apply_default_off(&dir);
+        let list = super::super::mod_list::ModList::load(&dir);
+        assert!(list.enabled.contains("jei") && !list.disabled.contains("jei"));
+        for &(id, _) in WOVEN.iter().filter(|(id, _)| *id != "jei") {
+            assert!(list.disabled.contains(id), "{id} should start off");
+        }
+        // The player turns one on; a second run must not undo it.
+        let mut again = list.clone();
+        again.disabled.remove("jade");
+        again.enabled.insert("jade".into());
+        again.try_save(&dir).unwrap();
+        apply_default_off(&dir);
+        let after = super::super::mod_list::ModList::load(&dir);
+        assert!(after.enabled.contains("jade") && !after.disabled.contains("jade"));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -491,6 +491,7 @@ impl Catalog {
                 let name = e.file_name().to_string_lossy().into_owned();
                 name.strip_suffix(".hnmod").map(str::to_owned)
             }).collect();
+        horizon_client::bundled_native::apply_default_off(&game);
         self.bundled_mods = horizon_client::bundled_native::BUNDLED.iter()
             .filter(|(id, _, _)| horizon_client::bundled_native::installed(&game, id))
             .map(|(id, _, _)| (*id).to_owned()).collect();

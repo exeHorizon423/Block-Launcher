@@ -29,14 +29,11 @@ A fork of VOLT UI Bypass Edition, built on the Horizon engine.
 key and package name), so your data stays.
 
 ### Voice chat
-- Proximity voice chat with password-protected groups, push-to-talk or voice activation, a setup
-  guide and per-player volume. It works on servers that run the BLOCK LAUNCHER voice plugin
-  (`voice-plugin/`); without it the microphone stays red.
-- Your microphone sends only **your own voice**: game sounds are cancelled, background noise is removed,
-  and the gate needs speech-like sound at close range, so people or a TV in the background stay out.
-- A small microphone badge shows the state at a glance: **red** when not connected to a voice
-  server, red with a slash when muted, grey when connected and quiet, **green** while you talk.
-- Icons are our own artwork. Simple Voice Chat's artwork is all-rights-reserved, so it is not copied.
+- Voice chat has been **permanently removed** from BLOCK Launcher: no microphone permission, no voice
+  settings and no server plugin.
+
+### Mods
+- Every mod is **off by default**. Open **Mods** on the home screen to download and turn on the ones you want.
 
 ### Maps (new)
 - **Map Import:** pick a map `.zip`; the launcher unpacks it into your single-player worlds by

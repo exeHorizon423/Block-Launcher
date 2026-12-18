@@ -2,6 +2,26 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Rust Edition 26.3)
 
+## Update 2026-12-18 (c): voice chat removed for good, mods off by default
+
+### Voice chat removed permanently
+- All voice chat code is gone from the launcher and the game: the voice engine, echo canceller, voice settings and groups, voice icons and badge, the in-game voice hooks, the microphone permission request and the microphone declaration in the Android manifest.
+- The server plugin (`voice-plugin/`, VoltVoice / Block Voice), its GitHub workflow and `docs/voice-protocol.md` were deleted from the repository. Server owners should delete `VoltVoice-*.jar` from their `plugins` folder (it was the cause of the server crashes reported by the owner).
+- The twelve Rust crates that existed only for voice (and `nnnoiseless`, `chacha20poly1305` in the render crate) were removed from the dependency list; `Cargo.lock` is 114 lines smaller. `horizon-friends` keeps its own `chacha20poly1305` use.
+- Voice chat is not a mod and cannot be added from the Mods page.
+
+### Every mod is off by default
+- On the first start of a profile after this update, every woven and compiled-in mod is turned off once. Mods are then installed and turned on from **Home > Mods** in the launcher. A mod the player had explicitly turned on stays on; settings and keys are kept.
+- Covered by a test (`default_off_turns_woven_mods_off_once_and_keeps_explicit_choices`). The Volt mod catalog was already off by default.
+
+### Kept unchanged
+Maps page, intro animation, OpenGL ES auto-selection for Tecno/Infinix/itel phones, joystick and FPS settings, app name Block Launcher, package id and signing key.
+
+### Limits
+Built by GitHub Actions only; not run on a phone by Claude.
+
+---
+
 ## Update 2026-12-18 (b): BLOCK intro animation
 
 ### New: cinematic BLOCK intro (own artwork)
