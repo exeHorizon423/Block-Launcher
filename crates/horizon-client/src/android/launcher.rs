@@ -154,11 +154,47 @@ impl Launcher {
                     log::warn!("Could not save graphics recovery choice: {error}");
                 }
             } else {
-                // Never auto-downgrade or fall back to OpenGL on crash; preserve the configured Vulkan mode.
-                log::warn!(
-                    "Previous startup ended before first frame; keeping renderer mode {}",
-                    catalog.config.renderer.label()
-                );
+                // The last start died before the first frame (typical of weak GPUs or
+                // drivers): switch to OpenGL ES so the next start works. The player can
+                // pick Vulkan again in Settings.
+                if catalog.config.renderer != crate::catalog::RendererMode::OpenGl {
+                    log::warn!(
+                        "Previous startup ended before first frame; switching renderer from {} to OpenGL ES",
+                        catalog.config.renderer.label()
+                    );
+                    catalog.config.renderer = crate::catalog::RendererMode::OpenGl;
+                    catalog.status = "The last start stopped before the first frame. Switched graphics to OpenGL ES. You can change it in Settings.".into();
+                    if let Err(error) = catalog.config.save(&home) {
+                        log::warn!("Could not save graphics recovery choice: {error}");
+                    }
+                }
+            }
+        }
+        // Budget Transsion phones (Tecno, Infinix, itel) start on OpenGL ES the first
+        // time; their Vulkan drivers are the usual cause of a black screen at start.
+        {
+            let marker = home.join("renderer-device-default");
+            if !marker.exists() {
+                let _ = std::fs::write(&marker, b"1");
+                let prop = |name: &str| {
+                    std::process::Command::new("getprop")
+                        .arg(name)
+                        .output()
+                        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_lowercase())
+                        .unwrap_or_default()
+                };
+                let maker = format!("{} {}", prop("ro.product.manufacturer"), prop("ro.product.brand"));
+                let transsion = ["tecno", "infinix", "itel", "transsion"]
+                    .iter()
+                    .any(|name| maker.contains(name));
+                if transsion
+                    && catalog.config.renderer == crate::catalog::RendererMode::VulkanCompatibility
+                {
+                    catalog.config.renderer = crate::catalog::RendererMode::OpenGl;
+                    if let Err(error) = catalog.config.save(&home) {
+                        log::warn!("Could not save device graphics default: {error}");
+                    }
+                }
             }
         }
         horizon_client::android_runtime::configure_graphics_api(
