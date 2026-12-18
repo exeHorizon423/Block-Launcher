@@ -5430,6 +5430,7 @@ impl Launcher {
             return true;
         }
         if self.launch_anim.is_some()
+            || self.intro.is_some()
             || self.parallax.iter().chain(&self.parallax_shown).any(|v| v.abs() > 0.004)
             || self.worker.is_some() || self.catalog.animating_icons_or_cards() {
             return true;
@@ -5817,7 +5818,7 @@ impl Launcher {
             self.list_view = None;
             draw_photo_viewer(&mut ui, &mut self.targets, &mut self.photos, &view, w, h);
         }
-        if self.edition_notice_pending && self.launch_anim.is_none() {
+        if self.edition_notice_pending && self.launch_anim.is_none() && self.intro.is_none() {
             // First entry: state plainly that this is the Rust edition.
             let ok = horizon_client::volt_world::edition_notice(
                 &mut ui,
@@ -5829,7 +5830,7 @@ impl Launcher {
             self.list_targets.clear();
             self.list_view = None;
             self.targets.push((ok, Action::AckEditionNotice));
-        } else if self.bg_setup_pending && self.launch_anim.is_none() {
+        } else if self.bg_setup_pending && self.launch_anim.is_none() && self.intro.is_none() {
             // First run: ask about a custom background before anything else.
             let [pick, skip] = horizon_client::volt_world::background_setup(
                 &mut ui,
@@ -5859,6 +5860,27 @@ impl Launcher {
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
+        }
+        if self.launch_anim.is_none()
+            && let Some((started, short)) = self.intro.as_mut()
+        {
+            // The BLOCK intro covers the launcher, swallows taps and ends by itself.
+            let start = *started.get_or_insert_with(std::time::Instant::now);
+            let short = *short;
+            let finished = horizon_client::volt_world::launcher_intro(
+                &mut ui,
+                w,
+                h,
+                start.elapsed().as_secs_f32(),
+                short,
+                self.catalog.config.launcher_accent,
+            );
+            self.targets.clear();
+            self.list_targets.clear();
+            self.list_view = None;
+            if finished {
+                self.intro = None;
+            }
         }
         if let Some([top, bottom, maximum]) = self.list_view
             && maximum > 0.0

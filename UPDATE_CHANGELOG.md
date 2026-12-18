@@ -1,6 +1,30 @@
 # BLOCK Launcher: Update Changelog
 
 Project: **BLOCK Launcher** (Android ARM64, Rust Edition 26.3)
+
+## Update 2026-12-18 (b): BLOCK intro animation
+
+### New: cinematic BLOCK intro (own artwork)
+- **When the launcher opens:** a 2.8 s intro plays and then fades into the launcher by itself. No tap is needed.
+- **When Play is pressed:** the same intro plays as the launch screen (with the progress bar that follows the engine) before the game starts. The minimum launch time is now 2.8 s (was 1.6 s) so the whole sequence reads.
+- **When coming back from the game:** a faster 1.5 s version of the same sequence plays, then the launcher appears.
+- **The sequence:** pixel particles gather, the BLOCK cube pops in with a flash and a ring of light, the title "BLOCK LAUNCHER" builds letter by letter, a light sweeps across it, an underline grows and "RUST EDITION" fades up.
+- **No flicker or black frame:** the very first drawn frame of the intro is already opaque, the clock starts at the first drawn frame (slow start-up cannot eat the animation), and the end is a fade. It is drawn with plain rectangles and text: no video, no texture, no download, no extra load time.
+- Taps are ignored while the intro plays; first-run notices wait until it is over.
+- Tests: the intro draws at every screen size and at every moment, the first frame is opaque, it finishes by itself at the right time, and the layout fits on all tested screens (`cargo test -p horizon-client --lib volt_world`).
+
+### Why this is not the Mojang Studios intro of the "Reimagined Intro" mod
+The mod's code is MIT licensed (Copyright 2026 NoobTrieu), but its animation is taken from the Minecraft Dungeons Mojang animation and the official Minecraft YouTube outro, as its own README says. That material belongs to Mojang/Microsoft and the mod author cannot give permission to redistribute it. So no video, logo or asset of the mod or of Mojang is used, and no look-alike copy was made. The BLOCK intro is original artwork (the BLOCK cube and lightning bolt of the app icon).
+
+### Limits
+- Built by GitHub Actions only; not run on a phone by Claude.
+- There is no setting yet to switch the intro off.
+
+---
+
+## Update 2026-12-18 (a)
+
+Project: **BLOCK Launcher** (Android ARM64, Rust Edition 26.3)
 Update date: 2026-12-18 · Branch: `arena/voice-chat-menu`
 Application ID and signing key are unchanged: this build installs over the existing app.
 

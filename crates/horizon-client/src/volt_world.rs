@@ -1049,8 +1049,13 @@ pub fn edition_notice(ui: &mut Ui, w: f32, h: f32, accent: u32) -> [f32; 4] {
 
 // ------------------------------------------------------------ launch screen
 
-/// The least time the launch screen stays up, so the animation always reads.
-pub const LAUNCH_MIN_SECS: f32 = 1.6;
+/// Length of the BLOCK Launcher intro, in seconds. The same sequence runs
+/// when the launcher opens and, as the launch screen, after Play is pressed.
+pub const INTRO_SECS: f32 = 2.8;
+/// The same sequence played faster when the player comes back from the game.
+pub const INTRO_RETURN_SECS: f32 = 1.5;
+/// The least time the launch screen stays up: the whole intro plays out.
+pub const LAUNCH_MIN_SECS: f32 = INTRO_SECS;
 
 /// How far the launch has come, 0..=1. It follows the clock up to the
 /// minimum time but holds back at 85% until the game engine is really ready,
@@ -1061,87 +1066,249 @@ pub fn launch_progress(elapsed: f32, engine_ready: bool) -> f32 {
     if engine_ready { eased } else { eased.min(0.85) }
 }
 
-/// A pixel-art rocket with a flickering exhaust, a glow and smoke, centred on
-/// `cx` with its nose at `y`. A few dozen rectangles, no texture.
-fn rocket(ui: &mut Ui, cx: f32, y: f32, t: f32, px: f32, fade: f32) {
-    let a = |v: f32| (v * fade).clamp(0.0, 255.0) as u32;
-    let x0 = (cx - 3.5 * px + (t * 0.9).sin() * 5.0).floor();
-    let y0 = (y + (t * 2.0).sin() * 3.0).floor();
-    let pulse = (t * 6.0).sin() * 0.5 + 0.5;
-    for k in 0..4 {
-        let r = 10.0 + k as f32 * 9.0 + pulse * 3.0;
-        notched(
-            ui,
-            x0 + 3.5 * px - r,
-            y0 + 13.0 * px - r * 0.5,
-            r * 2.0,
-            r * 1.4,
-            3.0,
-            tint(0xff9628, a(46.0 - k as f32 * 10.0)),
-        );
-    }
-    for i in 0..8 {
-        let age = (t * 0.9 + i as f32 / 8.0).fract();
-        let size = (3.0 + age * 9.0).floor();
-        let drift = ((i * 7 % 5) as f32 - 2.0) * age * 5.0;
-        fill(
-            ui,
-            (x0 + 3.5 * px - size / 2.0 + drift).floor(),
-            (y0 + 14.0 * px + age * 38.0).floor(),
-            size,
-            size,
-            tint(0xc8c8cd, a((1.0 - age) * 110.0)),
-        );
-    }
-    let flick = |phase: f32| 0.7 + 0.3 * (t * 17.0 + phase).sin().abs();
-    for (col, len, phase) in [(2.0, 4.0, 0.0), (3.0, 6.0, 1.3), (4.0, 4.0, 2.1)] {
-        let l = (len * flick(phase)).round();
-        fill(
-            ui,
-            x0 + col * px,
-            y0 + 12.0 * px,
-            px,
-            l * px * 0.8,
-            tint(0xffbe28, a(255.0)),
-        );
-        fill(
-            ui,
-            x0 + col * px + 1.0,
-            y0 + 12.0 * px,
-            px - 2.0,
-            l * px * 0.45,
-            tint(0xfff5be, a(255.0)),
-        );
-    }
-    const BODY: [&str; 12] = [
-        "...R...", "..RRR..", "..WWW..", "..WBW..", "..WWW..", "..WWW..", ".RWWWR.", "RRWWWRR",
-        "R.WWW.R", "..WWW..", "..GGG..", "..G.G..",
-    ];
-    for (row, line) in BODY.iter().enumerate() {
-        for (col, ch) in line.bytes().enumerate() {
-            let c = match ch {
-                b'R' => 0xe03030,
-                b'W' => 0xf0f0f4,
-                b'B' => 0x4fc3f7,
-                b'G' => 0x787882,
-                _ => continue,
-            };
-            let c = if ch == b'W' && col == 4 { 0xbec0cd } else { c };
-            fill(
-                ui,
-                x0 + col as f32 * px,
-                y0 + row as f32 * px,
-                px,
-                px,
-                tint(c, a(255.0)),
-            );
-        }
+/// The BLOCK cube, drawn from our own 14x14 pixel art: `O` outline, `T` lit
+/// edge, `L` face, `R` shaded edge, `Y` lightning bolt.
+const BLOCK_ART: [&str; 14] = [
+    "OOOOOOOOOOOOOO",
+    "OTTTTTTTTTTTTO",
+    "OTLLLLLYYYLLRO",
+    "OTLLLLYYYLLLRO",
+    "OTLLLYYYLLLLRO",
+    "OTLLYYYYYYLLRO",
+    "OTLLLLLYYLLLRO",
+    "OTLLLLYYLLLLRO",
+    "OTLLLYYLLLLLRO",
+    "OTLLLYLLLLLLRO",
+    "OTLLLLLLLLLLRO",
+    "OTLLLLLLLLLLRO",
+    "ORRRRRRRRRRRRO",
+    "OOOOOOOOOOOOOO",
+];
+const INTRO_TITLE: &str = "BLOCK LAUNCHER";
+const INTRO_SUB: &str = "RUST EDITION";
+
+fn span(t: f32, from: f32, to: f32) -> f32 {
+    ((t - from) / (to - from)).clamp(0.0, 1.0)
+}
+
+fn ease_out(t: f32) -> f32 {
+    1.0 - (1.0 - t).powi(3)
+}
+
+/// Rises past 1.0 and settles back: the cube "pops" into place.
+fn ease_back(t: f32) -> f32 {
+    let c = 1.701_58;
+    let u = t - 1.0;
+    1.0 + (c + 1.0) * u.powi(3) + c * u.powi(2)
+}
+
+/// Where the intro puts things: cell size of the cube, its top, the title and
+/// subtitle rows, and the y below which the launch screen may put its bar.
+struct IntroLayout {
+    px: f32,
+    cube_top: f32,
+    title_y: f32,
+    title_p: f32,
+    sub_y: f32,
+    sub_p: f32,
+    below: f32,
+}
+
+fn intro_layout(w: f32, h: f32) -> IntroLayout {
+    let px = ((h * 0.26).min(w * 0.45) / 14.0).floor().clamp(3.0, 11.0);
+    let title_p = ((w - 40.0) / (INTRO_TITLE.chars().count() as f32 * 6.0)).clamp(1.5, 4.0);
+    let sub_p = (title_p * 0.5).max(1.5);
+    let content = 14.0 * px + 22.0 + 7.0 * title_p + 16.0 + 7.0 * sub_p;
+    let cube_top = (h * 0.40 - content / 2.0).max(10.0);
+    let title_y = cube_top + 14.0 * px + 22.0;
+    let sub_y = title_y + 7.0 * title_p + 16.0;
+    IntroLayout {
+        px,
+        cube_top,
+        title_y,
+        title_p,
+        sub_y,
+        sub_p,
+        below: sub_y + 7.0 * sub_p + 30.0,
     }
 }
 
-/// The launch screen over the whole launcher: a fade to violet-black, rising
-/// pixel particles, a pulsing glow, the two titles and a pixel progress bar.
-/// Cheap by design: about 40 rectangles of particles and one bar.
+/// One frame of the BLOCK Launcher intro at scene time `u` (0..=INTRO_SECS):
+/// pixel particles gather, the cube pops in with a flash, the title builds
+/// letter by letter, a light sweeps over it and the subtitle fades up. With
+/// `fade_out` the whole scene fades away at the end to show the screen below.
+/// Everything is rectangles and text: no texture, no video, about 250 quads.
+/// Returns the y under the artwork. The first frame is already opaque, so
+/// nothing of the screen underneath flickers through.
+fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool) -> f32 {
+    let lay = intro_layout(w, h);
+    let g = if fade_out {
+        1.0 - ease_out(span(u, 2.45, INTRO_SECS))
+    } else {
+        1.0
+    };
+    let al = |v: f32| ((v * g).clamp(0.0, 255.0)) as u32;
+    fill(ui, 0.0, 0.0, w, h, tint(INK, al(255.0)));
+    let cx = w / 2.0;
+    let cube_cy = lay.cube_top + 7.0 * lay.px;
+    // Glow behind the cube.
+    let appear = span(u, 0.5, 1.3);
+    let pulse = (u * 2.6).sin() * 0.5 + 0.5;
+    for k in 0..5 {
+        let r = 50.0 + k as f32 * 26.0 + 8.0 * pulse;
+        notched(
+            ui,
+            cx - r * 1.5,
+            cube_cy - r * 0.75,
+            r * 3.0,
+            r * 1.5,
+            8.0,
+            tint(accent, al((17.0 - k as f32 * 3.0) * appear)),
+        );
+    }
+    // Particles gathering on the cube.
+    for i in 0..40 {
+        let begin = noise(i, 0x33) * 0.3;
+        let t = span(u, begin, 0.95);
+        if t <= 0.0 || t >= 1.0 {
+            continue;
+        }
+        let e = t * t;
+        let x = w * noise(i, 0x11) + (cx - w * noise(i, 0x11)) * e;
+        let y = h * noise(i, 0x22) + (cube_cy - h * noise(i, 0x22)) * e;
+        let size = if i % 5 == 0 { 6.0 } else { 3.0 };
+        let colour = lerp(rgb(accent), rgb(0xffffff), noise(i, 0x19) * 0.6);
+        fill(
+            ui,
+            (x / 3.0).floor() * 3.0,
+            (y / 3.0).floor() * 3.0,
+            size,
+            size,
+            (colour & 0x00ff_ffff) | (al(210.0 * (t * std::f32::consts::PI).sin()) << 24),
+        );
+    }
+    // The cube pops in, then its bolt flashes.
+    let pop = span(u, 0.75, 1.25);
+    if pop > 0.0 {
+        let s = (lay.px * ease_back(pop)).max(0.5);
+        let a = al(255.0 * span(u, 0.75, 0.95));
+        let flash = 1.0 - span(u, 1.2, 1.7);
+        let (x0, y0) = (cx - 7.0 * s, cube_cy - 7.0 * s);
+        for (row, line) in BLOCK_ART.iter().enumerate() {
+            for (col, ch) in line.bytes().enumerate() {
+                let c = match ch {
+                    b'O' => 0x120a24,
+                    b'T' => 0xb48cff,
+                    b'L' => 0x6a3fd0,
+                    b'R' => 0x3d2390,
+                    b'Y' => lerp(rgb(0xffd84a), rgb(0xffffff), flash) & 0x00ff_ffff,
+                    _ => continue,
+                };
+                fill(
+                    ui,
+                    x0 + col as f32 * s,
+                    y0 + row as f32 * s,
+                    s + 0.5,
+                    s + 0.5,
+                    tint(c, a),
+                );
+            }
+        }
+        // A ring of light leaves the cube as it lands.
+        let ring = span(u, 1.2, 1.8);
+        if ring > 0.0 && ring < 1.0 {
+            let r = 14.0 * lay.px * (0.4 + ring);
+            notched(
+                ui,
+                cx - r,
+                cube_cy - r,
+                r * 2.0,
+                r * 2.0,
+                6.0,
+                tint(0xffffff, al(34.0 * (1.0 - ring))),
+            );
+        }
+    }
+    // Title, letter by letter.
+    let p = lay.title_p;
+    let adv = 6.0 * p;
+    let tw = block_width(INTRO_TITLE, p);
+    let tx = (w - tw) / 2.0;
+    for (i, ch) in INTRO_TITLE.chars().enumerate() {
+        let start = 1.35 + i as f32 * 0.045;
+        let t = ease_out(span(u, start, start + 0.3));
+        if t <= 0.0 || ch == ' ' {
+            continue;
+        }
+        let x = tx + i as f32 * adv;
+        let y = lay.title_y + (1.0 - t) * 14.0;
+        let s = ch.to_string();
+        block_text(
+            ui,
+            &s,
+            x + p * 0.5,
+            y + p * 0.5,
+            p,
+            tint(accent, al(210.0 * t)),
+        );
+        block_text(ui, &s, x, y, p, tint(0xffffff, al(255.0 * t)));
+    }
+    // A light sweeps across the finished title.
+    let sweep = span(u, 1.95, 2.45);
+    if sweep > 0.0 && sweep < 1.0 {
+        let x = tx - 20.0 + (tw + 40.0) * sweep;
+        let (x0, x1) = (x.max(tx), (x + 16.0).min(tx + tw));
+        if x1 > x0 {
+            fill(
+                ui,
+                x0,
+                lay.title_y,
+                x1 - x0,
+                7.0 * p,
+                tint(0xffffff, al(90.0 * (sweep * std::f32::consts::PI).sin())),
+            );
+        }
+    }
+    // Underline grows from the middle, then the subtitle fades up.
+    let line = ease_out(span(u, 1.8, 2.25));
+    if line > 0.0 {
+        let lw = tw * line;
+        fill(
+            ui,
+            cx - lw / 2.0,
+            lay.title_y + 7.0 * p + 7.0,
+            lw,
+            2.0,
+            tint(accent, al(230.0)),
+        );
+    }
+    let sub = span(u, 1.95, 2.35);
+    if sub > 0.0 {
+        let sx = (w - block_width(INTRO_SUB, lay.sub_p)) / 2.0;
+        block_text(
+            ui,
+            INTRO_SUB,
+            sx,
+            lay.sub_y + (1.0 - sub) * 8.0,
+            lay.sub_p,
+            (lerp(rgb(accent), rgb(0xffffff), 0.55) & 0x00ff_ffff) | (al(255.0 * sub) << 24),
+        );
+    }
+    lay.below
+}
+
+/// The intro over the launcher, `elapsed` seconds in. `short` is the faster
+/// version for coming back from the game. Returns true once it has finished
+/// (it fades out by itself, so the next screen simply appears).
+pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, accent: u32) -> bool {
+    let total = if short { INTRO_RETURN_SECS } else { INTRO_SECS };
+    let u = (elapsed / total * INTRO_SECS).min(INTRO_SECS);
+    intro_scene(ui, w, h, u, accent, true);
+    elapsed >= total
+}
+
+/// The launch screen after Play: the same intro, then a progress bar that
+/// follows the engine. It stays up until the game takes over.
 pub fn launch_overlay(
     ui: &mut Ui,
     w: f32,
@@ -1151,79 +1318,11 @@ pub fn launch_overlay(
     engine_ready: bool,
     accent: u32,
 ) {
-    let fade = (elapsed / 0.3).clamp(0.0, 1.0);
-    fill(ui, 0.0, 0.0, w, h, tint(INK, (fade * 244.0) as u32));
-    // A soft glow behind the titles.
-    let pulse = (elapsed * 2.4).sin() * 0.5 + 0.5;
-    let (cx, cy) = (w / 2.0, h * 0.42);
-    for k in 0..5 {
-        let r = 70.0 + k as f32 * 34.0 + 10.0 * pulse;
-        let alpha = ((18.0 - k as f32 * 3.0) * fade) as u32;
-        notched(
-            ui,
-            cx - r * 1.6,
-            cy - r * 0.55,
-            r * 3.2,
-            r * 1.1,
-            8.0,
-            tint(accent, alpha),
-        );
-    }
-    // Purple pixel particles drifting up.
-    for i in 0..36 {
-        let speed = 0.10 + noise(i, 0x51) * 0.22;
-        let phase = noise(i, 0x77);
-        let y = h * (1.0 - (elapsed * speed + phase).fract());
-        let x = w * noise(i, 0xa3) + (elapsed * 1.7 + i as f32).sin() * 6.0;
-        let size = if i % 5 == 0 { 6.0 } else { 3.0 };
-        let twinkle = 0.45 + 0.55 * (elapsed * 3.0 + i as f32 * 1.9).sin().abs();
-        let colour = lerp(rgb(accent), rgb(0xffffff), noise(i, 0x19) * 0.5);
-        fill(
-            ui,
-            (x / 3.0).floor() * 3.0,
-            (y / 3.0).floor() * 3.0,
-            size,
-            size,
-            (colour & 0x00ff_ffff) | (((150.0 * twinkle * fade) as u32) << 24),
-        );
-    }
-    rocket(ui, cx, (cy - 175.0).max(8.0), elapsed, 4.0, fade);
-    // Titles in block lettering.
-    let title = "PLEASE WAIT";
-    let p = ((w - 40.0) / (title.chars().count() as f32 * 6.0)).clamp(1.5, 4.0);
-    let tx = (w - block_width(title, p)) / 2.0;
-    let ty = cy - 7.0 * p - 6.0;
-    let slide = (1.0 - fade) * 12.0;
-    block_text(
-        ui,
-        title,
-        tx + p * 0.5,
-        ty + p * 0.5 + slide,
-        p,
-        tint(accent, (210.0 * fade) as u32),
-    );
-    block_text(
-        ui,
-        title,
-        tx,
-        ty + slide,
-        p,
-        tint(0xffffff, (255.0 * fade) as u32),
-    );
-    let sub = "RUST EDITION RUNNING";
-    let sp = (p * 0.55).max(1.5);
-    let sx = (w - block_width(sub, sp)) / 2.0;
-    block_text(
-        ui,
-        sub,
-        sx,
-        ty + 7.0 * p + 14.0 + slide,
-        sp,
-        (lerp(rgb(accent), rgb(0xffffff), 0.55) & 0x00ff_ffff) | (((255.0 * fade) as u32) << 24),
-    );
+    let below = intro_scene(ui, w, h, elapsed, accent, false);
     // Progress bar: a pixel frame with cells filling left to right.
+    let fade = span(elapsed, 1.9, 2.4);
     let bw = (w - 64.0).clamp(160.0, 420.0);
-    let bar = [(w - bw) / 2.0, cy + 7.0 * p + 40.0, bw, 22.0];
+    let bar = [(w - bw) / 2.0, below, bw, 22.0];
     pixel_surface(ui, bar, accent, 0.0, 0.25 * fade);
     let cells = 24;
     let cell = (bar[2] - 12.0) / cells as f32;
@@ -1359,10 +1458,54 @@ mod tests {
             let mut batch = HudBatch::new(size);
             let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
             let (w, h) = (ui.w, ui.h);
-            for t in [0.0, 0.4, 1.0, 2.0] {
+            for t in [0.0, 0.4, 1.0, 2.0, 3.5] {
                 launch_overlay(&mut ui, w, h, t, launch_progress(t, true), true, GOLD);
             }
             assert!(!ui.batch_mut().vertices.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_intro_draws_at_every_size_and_every_moment_and_then_finishes() {
+        let atlas = HudAtlas::build(std::path::Path::new("/nonexistent/volt-test")).unwrap();
+        for size in SIZES {
+            for short in [false, true] {
+                let mut batch = HudBatch::new(size);
+                let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
+                let (w, h) = (ui.w, ui.h);
+                let total = if short { INTRO_RETURN_SECS } else { INTRO_SECS };
+                // The very first frame is already opaque: nothing flickers through.
+                assert!(!launcher_intro(&mut ui, w, h, 0.0, short, GOLD));
+                assert!(!ui.batch_mut().vertices.is_empty());
+                let mut finished_at = None;
+                for step in 0..=60 {
+                    let t = total * step as f32 / 50.0;
+                    if launcher_intro(&mut ui, w, h, t, short, GOLD) && finished_at.is_none() {
+                        finished_at = Some(t);
+                    }
+                }
+                let at = finished_at.expect("the intro must finish by itself");
+                assert!((at - total).abs() < total / 40.0 + 1e-3, "{at} vs {total}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_intro_layout_fits_the_screen() {
+        for size in SIZES {
+            let atlas = HudAtlas::build(std::path::Path::new("/nonexistent/volt-test")).unwrap();
+            let mut batch = HudBatch::new(size);
+            let ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
+            let (w, h) = (ui.w, ui.h);
+            let lay = intro_layout(w, h);
+            assert!(
+                lay.cube_top >= 0.0 && lay.below + 40.0 <= h,
+                "{size:?}: {} of {h}",
+                lay.below
+            );
+            let tw = block_width(INTRO_TITLE, lay.title_p);
+            assert!(tw <= w, "title wider than the screen at {size:?}");
+            assert!(14.0 * lay.px <= w);
         }
     }
 

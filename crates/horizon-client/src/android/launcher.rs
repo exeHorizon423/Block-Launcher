@@ -86,6 +86,9 @@ pub(super) struct Launcher {
     pub(super) pending_play: bool,
     /// When the launch screen started; set only for a launch that has no download to wait for.
     pub(super) launch_anim: Option<Instant>,
+    /// The BLOCK intro over the launcher: `(clock start, faster version)`. The
+    /// clock starts with the first drawn frame, so slow start-up never eats it.
+    pub(super) intro: Option<(Option<Instant>, bool)>,
     /// The first-run "custom background?" question has not been answered yet.
     pub(super) bg_setup_pending: bool,
     pub(super) edition_notice_pending: bool,
@@ -264,6 +267,7 @@ impl Launcher {
             controls_studio: Default::default(),
             pending_play: false,
             launch_anim: None,
+            intro: Some((None, false)),
             bg_setup_pending,
             edition_notice_pending,
             parallax: [0.0; 2],
@@ -326,6 +330,7 @@ impl Launcher {
         self.pending_focus = None;
         self.pending_play = false;
         self.launch_anim = None;
+        self.intro = Some((None, true));
         self.pending_activate = None;
         self.pending_escape = false;
         self.transition_guard_until = None;
