@@ -104,6 +104,16 @@ pub struct Config {
     pub custom_vulkan_driver: Option<String>,
     #[serde(default)]
     pub custom_vulkan_driver_name: Option<String>,
+    /// Animated textures frozen and big pack textures sampled down: more FPS on weak phones.
+    #[serde(default)]
+    pub low_detail_textures: bool,
+    /// The BLOCK intro sound (synthesised); on by default.
+    #[serde(default = "default_intro_sound")]
+    pub intro_sound: bool,
+}
+
+fn default_intro_sound() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -119,6 +129,8 @@ impl Default for Config {
             mod_source: Default::default(), pack_source: Default::default(),
             play_seconds: 0, last_played: 0, session_mark: 0,
             custom_vulkan_driver: None, custom_vulkan_driver_name: None,
+            low_detail_textures: false,
+            intro_sound: true,
         }
     }
 }

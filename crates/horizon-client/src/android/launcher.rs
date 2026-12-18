@@ -166,6 +166,7 @@ impl Launcher {
                         catalog.config.renderer.label()
                     );
                     catalog.config.renderer = crate::catalog::RendererMode::OpenGl;
+                    catalog.config.low_detail_textures = true;
                     catalog.status = "The last start stopped before the first frame. Switched graphics to OpenGL ES. You can change it in Settings.".into();
                     if let Err(error) = catalog.config.save(&home) {
                         log::warn!("Could not save graphics recovery choice: {error}");
@@ -190,10 +191,11 @@ impl Launcher {
                 let transsion = ["tecno", "infinix", "itel", "transsion"]
                     .iter()
                     .any(|name| maker.contains(name));
-                if transsion
-                    && catalog.config.renderer == crate::catalog::RendererMode::VulkanCompatibility
-                {
-                    catalog.config.renderer = crate::catalog::RendererMode::OpenGl;
+                if transsion {
+                    catalog.config.low_detail_textures = true;
+                    if catalog.config.renderer == crate::catalog::RendererMode::VulkanCompatibility {
+                        catalog.config.renderer = crate::catalog::RendererMode::OpenGl;
+                    }
                     if let Err(error) = catalog.config.save(&home) {
                         log::warn!("Could not save device graphics default: {error}");
                     }
@@ -203,6 +205,7 @@ impl Launcher {
         horizon_client::android_runtime::configure_graphics_api(
             catalog.config.renderer.graphics_api(),
         );
+        horizon_client::sprites::set_low_detail(catalog.config.low_detail_textures);
         let bg_setup_pending = !home.join(pages::BACKGROUND_SETUP_MARKER).exists();
         let edition_notice_pending = !home.join(pages::EDITION_NOTICE_MARKER).exists();
         let update_check_rx = Some(crate::volt_updater::spawn_startup_check(home.clone()));

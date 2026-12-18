@@ -800,3 +800,67 @@ pub fn display_rotation() -> i32 {
     })
     .unwrap_or(0)
 }
+
+/// Plays the BLOCK intro sound once. The audio is synthesised in code
+/// (`intro_sound`), so there is no file; it is played through an Android
+/// `AudioTrack` on a helper thread, so the first frame is never delayed.
+pub fn play_intro_sound(short: bool) {
+    let Some(vm_ptr) = crate::APP.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|app| app.vm_as_ptr() as usize)
+    }) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let total = if short {
+            horizon_client::volt_world::INTRO_RETURN_SECS
+        } else {
+            horizon_client::volt_world::INTRO_SECS
+        };
+        let pcm = horizon_client::intro_sound::synth(total);
+        // The VM outlives the process' threads; this thread only attaches to it.
+        let Ok(vm) = (unsafe { JavaVM::from_raw((vm_ptr as *mut std::ffi::c_void).cast()) }) else {
+            return;
+        };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let result = env.with_local_frame(32, |env| -> jni::errors::Result<()> {
+            let bytes = (pcm.len() * 2) as i32;
+            // STREAM_MUSIC = 3, CHANNEL_OUT_MONO = 4, ENCODING_PCM_16BIT = 2, MODE_STATIC = 0.
+            let track = env.new_object(
+                "android/media/AudioTrack",
+                "(IIIIII)V",
+                &[
+                    JValue::Int(3),
+                    JValue::Int(horizon_client::intro_sound::SAMPLE_RATE as i32),
+                    JValue::Int(4),
+                    JValue::Int(2),
+                    JValue::Int(bytes),
+                    JValue::Int(0),
+                ],
+            )?;
+            let samples = env.new_short_array(pcm.len() as i32)?;
+            env.set_short_array_region(&samples, 0, &pcm)?;
+            env.call_method(
+                &track,
+                "write",
+                "([SII)I",
+                &[
+                    JValue::Object(&samples),
+                    JValue::Int(0),
+                    JValue::Int(pcm.len() as i32),
+                ],
+            )?;
+            env.call_method(&track, "play", "()V", &[])?;
+            std::thread::sleep(std::time::Duration::from_secs_f32(total + 0.4));
+            env.call_method(&track, "release", "()V", &[])?;
+            Ok(())
+        });
+        if result.is_err() {
+            let _ = env.exception_clear();
+            log::warn!("Intro sound could not be played");
+        }
+    });
+}

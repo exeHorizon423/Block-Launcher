@@ -115,6 +115,8 @@ pub(crate) enum Action {
     HomeTab(HomeTab),
     ToggleAppearance,
     ToggleLiquid,
+    LowDetailTextures,
+    IntroSound,
     CycleAccent,
     ConnectServer(usize),
     SaveServer,
@@ -4096,6 +4098,20 @@ impl DrawCtx<'_> {
                 false,
             ),
             (
+                "Low-detail textures",
+                String::new(),
+                Action::LowDetailTextures,
+                Some(c.low_detail_textures),
+                false,
+            ),
+            (
+                "Intro sound",
+                String::new(),
+                Action::IntroSound,
+                Some(c.intro_sound),
+                false,
+            ),
+            (
                 "Dynamic menu / idle FPS",
                 Item::VoltDynamicFps.value(ex),
                 Action::VoltExtra(Item::VoltDynamicFps),
@@ -5865,8 +5881,12 @@ impl Launcher {
             && let Some((started, short)) = self.intro.as_mut()
         {
             // The BLOCK intro covers the launcher, swallows taps and ends by itself.
+            let first = started.is_none();
             let start = *started.get_or_insert_with(std::time::Instant::now);
             let short = *short;
+            if first && self.catalog.config.intro_sound {
+                crate::platform::play_intro_sound(short);
+            }
             let finished = horizon_client::volt_world::launcher_intro(
                 &mut ui,
                 w,
@@ -6084,6 +6104,20 @@ impl Launcher {
             Some(Action::ToggleLiquid) => {
                 self.catalog.config.launcher_liquid = !self.catalog.config.launcher_liquid;
                 self.catalog.config.save(&self.home)?;
+            }
+            Some(Action::IntroSound) => {
+                self.catalog.config.intro_sound ^= true;
+                self.catalog.config.save(&self.home)?;
+            }
+            Some(Action::LowDetailTextures) => {
+                self.catalog.config.low_detail_textures ^= true;
+                horizon_client::sprites::set_low_detail(self.catalog.config.low_detail_textures);
+                self.catalog.config.save(&self.home)?;
+                self.catalog.status = if self.catalog.config.low_detail_textures {
+                    "Low-detail textures are on: animated textures are frozen and big pack textures are sampled down. Takes effect the next time you press Play.".into()
+                } else {
+                    "Low-detail textures are off. Takes effect the next time you press Play.".into()
+                };
             }
             Some(Action::CycleAccent) => {
                 // VOLT violet first; the rest are there for players who want
@@ -6737,6 +6771,9 @@ impl Launcher {
                 // install shows its own progress on the Play button.
                 self.launch_anim = horizon_client::official_install::ready(&self.home)
                     .then(std::time::Instant::now);
+                if self.launch_anim.is_some() && self.catalog.config.intro_sound {
+                    crate::platform::play_intro_sound(false);
+                }
                 self.needs_redraw = true;
             }
             Some(Action::Search) => {

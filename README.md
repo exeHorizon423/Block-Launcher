@@ -32,6 +32,9 @@ key and package name), so your data stays.
 - Voice chat has been **permanently removed** from BLOCK Launcher: no microphone permission, no voice
   settings and no server plugin.
 
+### Low-end phones
+- Tecno, Infinix and itel phones start on **OpenGL ES** with **Low-detail textures** on, automatically. Both can be changed in the launcher settings.
+
 ### Mods
 - Every mod is **off by default**. Open **Mods** on the home screen to download and turn on the ones you want.
 
