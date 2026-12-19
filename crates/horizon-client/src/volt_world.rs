@@ -1056,11 +1056,13 @@ pub fn edition_notice(ui: &mut Ui, w: f32, h: f32, accent: u32) -> [f32; 4] {
 
 // ------------------------------------------------------------ launch screen
 
-/// Length of the BLOCK Launcher intro, in seconds: one minute, never skippable.
+/// Length of the BLOCK Launcher intro, in seconds: it matches the 41-second intro track,
+/// so the strike (scene 52 s, about 17.8 s in) lands where the music's loud part starts. Never skippable.
 /// The same sequence runs when the launcher opens, after Play is pressed (as
 /// the launch screen) and when the player comes back from the game.
-pub const INTRO_SECS: f32 = 60.0;
-/// The film is composed on a 120-second timeline and played at double speed.
+pub const INTRO_SECS: f32 = 41.0;
+/// The film is composed on a 120-second timeline and played faster to fit INTRO_SECS.
+pub const SCENE_LENGTH: f32 = 120.0;
 const SCENE_SECS: f32 = 120.0;
 const SCENE_SPEED: f32 = SCENE_SECS / INTRO_SECS;
 /// Kept for the callers that name the "return" case: it is the same full intro.
@@ -1098,6 +1100,10 @@ const INTRO_FEATURES: [&str; 5] = [
     "MAPS  SKINS  CAPES",
     "MADE FOR EVERY PHONE",
 ];
+
+/// Set by the Android player while the bundled intro track is playing, so the
+/// credit line is shown only when there is a track to credit.
+pub static SONG_PLAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn span(t: f32, from: f32, to: f32) -> f32 {
     ((t - from) / (to - from)).clamp(0.0, 1.0)
@@ -1595,10 +1601,13 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool)
         fill(ui, 0.0, 0.0, w, bar, tint(0x000000, al(255.0)));
         fill(ui, 0.0, h - bar, w, bar, tint(0x000000, al(255.0)));
     }
-    let credit = span(u, 92.0, 96.0) * (1.0 - span(u, 112.0, 117.0));
-    if credit > 0.0 {
-        let line = "MUSIC  JMILTON - VEM VEM";
-        let p = (lay.sub_p * 0.5).max(1.0);
+    let credit = span(u, 84.0, 88.0) * (1.0 - span(u, 112.0, 117.0));
+    if credit > 0.0 && SONG_PLAYING.load(std::sync::atomic::Ordering::Relaxed) {
+        let line = "MUSIC  NO BATIDAO - ZXKAI  VIA MG PLAYS";
+        let mut p = (lay.sub_p * 0.5).max(1.0);
+        while p > 1.0 && block_width(line, p) > w * 0.92 {
+            p -= 0.5;
+        }
         let cxw = (w - block_width(line, p)) / 2.0;
         block_text(
             ui,

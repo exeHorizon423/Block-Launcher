@@ -907,20 +907,27 @@ pub fn play_intro_sound(_short: bool) {
         let Ok(mut env) = vm.attach_current_thread() else {
             return;
         };
-        // The player's own song starts at the beginning; the bundled one skips its quiet
-        // first 7 seconds and starts where the main part (the vocals) comes in.
+        // Both start at the beginning: the 41-second bundled track and the intro are the same length.
         let own = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let credit = own.is_none();
         let song = match own {
             Some(path) => Some((path, 0)),
-            None => bundled_song_path().map(|path| (path, 7000)),
+            None => bundled_song_path().map(|path| (path, 0)),
         };
-        if let Some((song, start_ms)) = song
-            && play_song_file(&mut env, &song, start_ms)
-        {
-            return;
+        if let Some((song, start_ms)) = song {
+            // The credit line in the intro appears only while the bundled track plays.
+            horizon_client::volt_world::SONG_PLAYING
+                .store(credit, std::sync::atomic::Ordering::Relaxed);
+            let played = play_song_file(&mut env, &song, start_ms);
+            horizon_client::volt_world::SONG_PLAYING
+                .store(false, std::sync::atomic::Ordering::Relaxed);
+            if played {
+                return;
+            }
         }
-        // The built-in score is a two-minute piece played at double speed to fit the one-minute intro.
-        let rate = horizon_client::intro_sound::SAMPLE_RATE as i32 * 2;
+        // The built-in score is a two-minute piece played faster to fit the intro.
+        let rate = (horizon_client::intro_sound::SAMPLE_RATE as f32 * horizon_client::volt_world::SCENE_LENGTH
+            / horizon_client::volt_world::INTRO_SECS) as i32;
         // STREAM_MUSIC = 3, CHANNEL_OUT_MONO = 4, ENCODING_PCM_16BIT = 2, MODE_STREAM = 1.
         let track = env.with_local_frame(16, |env| -> jni::errors::Result<GlobalRef> {
             let minimum = env

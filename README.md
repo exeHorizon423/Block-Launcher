@@ -113,4 +113,5 @@ still builds and everything except map search works.
 
 ## Credits
 
-- Private team builds may play the song **Vem Vem** by **Jmilton** (2025) in the intro. The song belongs to its artist, all rights reserved, and is **not** part of this repository or of the public downloads. The public build uses a built-in, code-generated intro score.
+- Intro music (private team builds): **"NO BATIDÃO"** by **ZXKAI**, from the channel **No Copyright Music - MG Plays** (https://youtu.be/ZKlJckriktw). All rights stay with the artist and the channel; this project does not own or claim the music. The file is bundled unmodified (no re-encoding) and shown in the intro credit line.
+- **Permission status: not verified.** The video is labelled "copyright free", but its exact licence terms (and whether they allow embedding and redistributing the MP3 inside an app) have not been checked. Public APK builds must **not** include the track until the creator's permission or licence terms are confirmed in writing. In the public tree `crates/horizon-client/src/android/intro-song.mp3` stays an empty placeholder and the built-in generated score plays.

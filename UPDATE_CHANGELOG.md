@@ -2,6 +2,14 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (i): intro track is now "NO BATIDAO" by ZXKAI (MG Plays), private builds only
+
+- The bundled intro track is **NO BATIDÃO - ZXKAI** from the channel No Copyright Music - MG Plays, replacing the earlier song. The MP3 is stored **unmodified** (audio stream copied with `-c copy`, cover art and tags removed only).
+- The intro is now **41 seconds**, the length of the track, and starts together with the music. The lightning strike lands at about 17.8 s, where the track's loud section begins. Fade-in 1.5 s at the start; the track's own ending fades out.
+- A credit line ("MUSIC NO BATIDAO - ZXKAI VIA MG PLAYS") appears near the end of the intro, only while the bundled track plays. README credits updated; no ownership is claimed.
+- **Permission not verified:** the page could not be read, so the licence terms are unknown. The track must not go into any public APK or public repository until the creator's permission to embed and redistribute is confirmed. The public tree keeps an empty placeholder.
+- The built-in fallback score is rescaled to the 41-second intro.
+
 ## Update 2026-12-19 (h): song removed from the public build
 
 - The public repository and the public APK no longer contain the song: `crates/horizon-client/src/android/intro-song.mp3` is an **empty placeholder**. With the placeholder the intro uses the built-in code-generated score. The history of this branch was rewritten so no commit carries the song.
