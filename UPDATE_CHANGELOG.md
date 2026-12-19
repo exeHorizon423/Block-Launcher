@@ -2,6 +2,14 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (g): menu buttons, direct launch, song start, low-RAM defaults
+
+- **Main menu grid:** two new buttons under Settings, **Import ZIP** and **Intro Song**, in the same grid as Worlds/Mods/Settings (the grid now has 12 buttons and 6 rows; row height can shrink to fit small screens, checked by the layout test at every size).
+- **Direct launch:** pressing Play no longer shows the intro or plays the song; the game starts as soon as the engine is ready, with a still title frame and a progress bar. The intro still plays when the launcher opens and when you come back from the game.
+- **Song:** it starts together with the intro. The bundled song now starts at 0:07, where its main (loud) part begins, instead of the quiet first seconds; a song picked by the player starts from its beginning. Fade-in 1.5 s, fade-out over the last 4 s, stops at 60 s.
+- **Low-end phones:** on the first start after this update, a phone with 4.5 GB RAM or less is switched once to the **Low-RAM** boost preset and low-detail textures. Everything stays changeable in the settings. No other engine changes: Claude has no way to measure FPS on a phone, so no further speed-up is claimed.
+- Limits: built by GitHub Actions only, not run on a phone. Which part of the song contains the vocals was chosen from loudness only (Claude cannot listen to it).
+
 ## Update 2026-12-19 (f): 60-second intro with the bundled song, more menu shortcuts
 
 - The intro is now **60 seconds** (the same six-act film, played at double speed) with cinematic black bars at the top and bottom and a music credit line near the end. Still no skip. It plays on launcher open, after Play and on return.

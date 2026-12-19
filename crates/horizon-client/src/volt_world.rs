@@ -21,6 +21,8 @@ pub enum Hot {
     Mouse,
     Settings,
     Worlds,
+    ImportZip,
+    IntroSong,
 }
 
 /// A tappable rectangle `[x, y, w, h]` in dp.
@@ -355,6 +357,8 @@ fn icon_rows(hot: Hot) -> [u8; 8] {
         Hot::Mouse => [0x3c, 0x5a, 0x5a, 0x7e, 0x42, 0x42, 0x42, 0x3c],
         Hot::Settings => [0x18, 0xdb, 0x7e, 0x66, 0x66, 0x7e, 0xdb, 0x18],
         Hot::Worlds => [0x3c, 0x6a, 0xf5, 0xf1, 0x8f, 0xcf, 0x66, 0x3c],
+        Hot::ImportZip => [0x18, 0x18, 0x18, 0xff, 0x7e, 0x3c, 0x18, 0xff],
+        Hot::IntroSong => [0x0e, 0x0a, 0x0a, 0x0a, 0x0a, 0x78, 0xf8, 0x70],
     }
 }
 
@@ -755,7 +759,7 @@ fn play_button(ui: &mut Ui, r: [f32; 4], view: &HomeView, accent: u32, t: f32) {
 }
 
 /// The main menu, in the order the launcher shows it under Play.
-pub const MENU: [(Hot, &str); 10] = [
+pub const MENU: [(Hot, &str); 12] = [
     (Hot::Worlds, "Worlds"),
     (Hot::Instances, "Create Profile"),
     (Hot::Mods, "Mods"),
@@ -766,6 +770,8 @@ pub const MENU: [(Hot, &str); 10] = [
     (Hot::Mouse, "Virtual Mouse"),
     (Hot::Account, "Accounts"),
     (Hot::Settings, "Settings"),
+    (Hot::ImportZip, "Import ZIP"),
+    (Hot::IntroSong, "Intro Song"),
 ];
 
 /// Darken the part of the picture the menu sits on so text stays readable,
@@ -820,7 +826,7 @@ pub struct HomeLayout {
 }
 
 /// Draw the main menu over the wallpaper (or the voxel world when there is
-/// none): the brand and account chip on top, then Play and the ten menu
+/// none): the brand and account chip on top, then Play and the twelve menu
 /// buttons in one column of the screen.
 pub fn home(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, view: &HomeView) -> HomeLayout {
     let mut out = Vec::new();
@@ -852,9 +858,10 @@ pub fn home(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, view: &HomeView) -
     let bottom = h - m;
     let note_h = 16.0;
     let avail = bottom - top - note_h;
-    let ph = (avail * 0.19).clamp(46.0, 64.0);
-    let rh = ((avail - ph - 5.0 * g) / 5.0).clamp(30.0, 46.0);
-    let block_h = ph + 5.0 * g + 5.0 * rh;
+    let rows = (MENU.len() / 2) as f32;
+    let ph = (avail * 0.17).clamp(40.0, 64.0);
+    let rh = ((avail - ph - rows * g) / rows).clamp(24.0, 46.0);
+    let block_h = ph + rows * g + rows * rh;
     let y0 = if portrait {
         bottom - note_h - block_h
     } else {
@@ -1058,8 +1065,10 @@ const SCENE_SECS: f32 = 120.0;
 const SCENE_SPEED: f32 = SCENE_SECS / INTRO_SECS;
 /// Kept for the callers that name the "return" case: it is the same full intro.
 pub const INTRO_RETURN_SECS: f32 = INTRO_SECS;
-/// The least time the launch screen stays up: the whole intro plays out.
-pub const LAUNCH_MIN_SECS: f32 = INTRO_SECS;
+/// The launch screen has no minimum time: Play starts the game directly.
+pub const LAUNCH_MIN_SECS: f32 = 0.0;
+/// How long the launch bar takes to fill when the engine is already ready.
+const LAUNCH_BAR_SECS: f32 = 3.0;
 
 /// The BLOCK cube, drawn from our own 14x14 pixel art: `O` outline, `T` lit
 /// edge, `L` face, `R` shaded edge, `Y` lightning bolt.
@@ -1616,7 +1625,7 @@ pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, ac
 /// minimum time but holds back at 85% until the game engine is really ready,
 /// so the bar never claims more than the launcher knows.
 pub fn launch_progress(elapsed: f32, engine_ready: bool) -> f32 {
-    let t = (elapsed / LAUNCH_MIN_SECS).clamp(0.0, 1.0);
+    let t = (elapsed / LAUNCH_BAR_SECS).clamp(0.0, 1.0);
     let eased = 1.0 - (1.0 - t) * (1.0 - t);
     if engine_ready { eased } else { eased.min(0.85) }
 }
@@ -1632,7 +1641,8 @@ pub fn launch_overlay(
     engine_ready: bool,
     accent: u32,
 ) {
-    intro_scene(ui, w, h, elapsed * SCENE_SPEED, accent, false);
+    // Pressing Play starts the game directly: a still title frame and the bar, no intro.
+    intro_scene(ui, w, h, 80.0, accent, false);
     // The bar sits at the bottom, over a dark strip so it reads on the landscape.
     let below = h - 66.0;
     let fade = span(elapsed, 1.0, 3.0);
@@ -1771,7 +1781,7 @@ mod tests {
             assert!(p >= last && p <= 1.0);
             last = p;
         }
-        assert_eq!(launch_progress(LAUNCH_MIN_SECS, true), 1.0);
+        assert_eq!(launch_progress(LAUNCH_BAR_SECS, true), 1.0);
         assert!(launch_progress(10.0, false) <= 0.85);
     }
 

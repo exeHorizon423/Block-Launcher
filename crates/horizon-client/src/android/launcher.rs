@@ -202,6 +202,27 @@ impl Launcher {
                 }
             }
         }
+        // Phones with 4 GB of RAM or less start on the Low-RAM boost preset and
+        // low-detail textures, once. Everything stays changeable in the settings.
+        {
+            let marker = home.join("low-ram-default-v1");
+            if !marker.exists() {
+                let _ = std::fs::write(&marker, b"1");
+                let total = horizon_client::extras::detect_total_ram_mib().unwrap_or(0);
+                if total > 0 && total <= 4608 {
+                    catalog.config.low_detail_textures = true;
+                    catalog
+                        .extras
+                        .apply_volt_preset(horizon_client::volt_features::VoltBoostPreset::LowRam);
+                    let game_dir = catalog.config.game_home(&home);
+                    let _ = std::fs::create_dir_all(&game_dir);
+                    catalog.extras.save(&game_dir);
+                    if let Err(error) = catalog.config.save(&home) {
+                        log::warn!("Could not save low-RAM defaults: {error}");
+                    }
+                }
+            }
+        }
         horizon_client::android_runtime::configure_graphics_api(
             catalog.config.renderer.graphics_api(),
         );

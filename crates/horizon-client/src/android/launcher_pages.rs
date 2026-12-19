@@ -812,6 +812,8 @@ fn hot_action(hot: horizon_client::volt_world::Hot) -> Action {
         Hot::Mouse => Action::Page(Page::Mouse),
         Hot::Settings => Action::Page(Page::Settings),
         Hot::Worlds => Action::HomeTab(HomeTab::Worlds),
+        Hot::ImportZip => Action::ImportMap,
+        Hot::IntroSong => Action::ChooseIntroSong,
     }
 }
 
@@ -6821,12 +6823,6 @@ impl Launcher {
                 // install shows its own progress on the Play button.
                 self.launch_anim = horizon_client::official_install::ready(&self.home)
                     .then(std::time::Instant::now);
-                if self.launch_anim.is_some() && self.catalog.config.intro_sound {
-                    crate::platform::set_intro_song(
-                        Some(intro_song_path(&self.home)).filter(|p| p.is_file()),
-                    );
-                    crate::platform::play_intro_sound(false);
-                }
                 self.needs_redraw = true;
             }
             Some(Action::Search) => {

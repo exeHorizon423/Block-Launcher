@@ -830,7 +830,7 @@ fn bundled_song_path() -> Option<std::path::PathBuf> {
 
 /// Plays a song through Android's MediaPlayer until it ends
 /// or the app goes to the background. Returns false if it could not start.
-fn play_song_file(env: &mut JNIEnv, path: &std::path::Path) -> bool {
+fn play_song_file(env: &mut JNIEnv, path: &std::path::Path, start_ms: i32) -> bool {
     let Some(path) = path.to_str() else {
         return false;
     };
@@ -844,6 +844,9 @@ fn play_song_file(env: &mut JNIEnv, path: &std::path::Path) -> bool {
             &[JValue::Object(&file)],
         )?;
         env.call_method(&player, "prepare", "()V", &[])?;
+        if start_ms > 0 {
+            env.call_method(&player, "seekTo", "(I)V", &[JValue::Int(start_ms)])?;
+        }
         env.call_method(&player, "start", "()V", &[])?;
         env.new_global_ref(player)
     });
@@ -900,13 +903,15 @@ pub fn play_intro_sound(_short: bool) {
         let Ok(mut env) = vm.attach_current_thread() else {
             return;
         };
-        let song = INTRO_SONG
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .or_else(bundled_song_path);
-        if let Some(song) = song
-            && play_song_file(&mut env, &song)
+        // The player's own song starts at the beginning; the bundled one skips its quiet
+        // first 7 seconds and starts where the main part (the vocals) comes in.
+        let own = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let song = match own {
+            Some(path) => Some((path, 0)),
+            None => bundled_song_path().map(|path| (path, 7000)),
+        };
+        if let Some((song, start_ms)) = song
+            && play_song_file(&mut env, &song, start_ms)
         {
             return;
         }
