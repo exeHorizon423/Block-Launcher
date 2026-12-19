@@ -1135,13 +1135,20 @@ impl DrawCtx<'_> {
                 // Quick links keep Shaders and Files one tap away now that the
                 // top bar follows the reference entries.
                 let link_y = y + card_h + 14.0;
-                let link_h = (h - card_h - 14.0).clamp(0.0, 72.0);
+                let space = h - card_h - 14.0;
+                // Two rows of links when the screen has room, one otherwise.
+                let rows = if space >= 2.0 * 52.0 + 10.0 { 2 } else { 1 };
+                let link_h = ((space - (rows - 1) as f32 * 10.0) / rows as f32).clamp(0.0, 64.0);
                 if link_h >= 48.0 {
-                    for (i, (label, note, action)) in [
+                    let links = [
                         ("Shaders", "Volt Shaders & shader packs", Action::Page(Page::Shaders)),
                         ("Files", "Imported content and folders", Action::Page(Page::Installed)),
-                    ].iter().enumerate() {
-                        let r = [x + i as f32 * (half + gap), link_y, half, link_h];
+                        ("Import ZIP", "Add a map or pack from a .zip", Action::ImportMap),
+                        ("Custom intro song", "Pick your own song for the intro", Action::ChooseIntroSong),
+                    ];
+                    for (i, (label, note, action)) in links.iter().enumerate().take(rows * 2) {
+                        let (row, col) = ((i / 2) as f32, (i % 2) as f32);
+                        let r = [x + col * (half + gap), link_y + row * (link_h + 10.0), half, link_h];
                         ui.rounded(r[0], r[1], r[2], r[3], 12.0, theme::GLASS());
                         ui.border(r[0], r[1], r[2], r[3], 12.0, theme::GLASS_BORDER());
                         ui.text(Face::LauncherMedium, 14.0, r[0] + 14.0, r[1] + 10.0, theme::TEXT(), label);

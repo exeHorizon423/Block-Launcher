@@ -1049,10 +1049,13 @@ pub fn edition_notice(ui: &mut Ui, w: f32, h: f32, accent: u32) -> [f32; 4] {
 
 // ------------------------------------------------------------ launch screen
 
-/// Length of the BLOCK Launcher intro, in seconds: two minutes, never skippable.
+/// Length of the BLOCK Launcher intro, in seconds: one minute, never skippable.
 /// The same sequence runs when the launcher opens, after Play is pressed (as
 /// the launch screen) and when the player comes back from the game.
-pub const INTRO_SECS: f32 = 120.0;
+pub const INTRO_SECS: f32 = 60.0;
+/// The film is composed on a 120-second timeline and played at double speed.
+const SCENE_SECS: f32 = 120.0;
+const SCENE_SPEED: f32 = SCENE_SECS / INTRO_SECS;
 /// Kept for the callers that name the "return" case: it is the same full intro.
 pub const INTRO_RETURN_SECS: f32 = INTRO_SECS;
 /// The least time the launch screen stays up: the whole intro plays out.
@@ -1078,7 +1081,7 @@ const BLOCK_ART: [&str; 14] = [
 ];
 const INTRO_TITLE: &str = "BLOCK LAUNCHER";
 const INTRO_SUB: &str = "MINECRAFT BLOCK EDITION";
-/// Lines shown one after another in act V, 4.4 s each from 84 s.
+/// Lines shown one after another in act V, 4.4 s of film time each from 84 s.
 const INTRO_FEATURES: [&str; 5] = [
     "BUILT IN RUST",
     "NATIVE ARM64 SPEED",
@@ -1149,7 +1152,7 @@ fn mix(a: u32, b: u32, t: f32) -> u32 {
 fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool) {
     let lay = intro_layout(w, h);
     let g = if fade_out {
-        1.0 - ease_out(span(u, INTRO_SECS - 3.0, INTRO_SECS))
+        1.0 - ease_out(span(u, SCENE_SECS - 4.0, SCENE_SECS))
     } else {
         1.0
     };
@@ -1577,6 +1580,26 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool)
             );
         }
     }
+    // Cinematic bars slide in at the start and a credit line closes the film.
+    let bar = h * 0.07 * (1.0 - ease_out(span(u, 0.0, 6.0)) * 0.35) * (1.0 - span(u, 100.0, 108.0));
+    if bar > 0.5 {
+        fill(ui, 0.0, 0.0, w, bar, tint(0x000000, al(255.0)));
+        fill(ui, 0.0, h - bar, w, bar, tint(0x000000, al(255.0)));
+    }
+    let credit = span(u, 92.0, 96.0) * (1.0 - span(u, 112.0, 117.0));
+    if credit > 0.0 {
+        let line = "MUSIC  JMILTON - VEM VEM";
+        let p = (lay.sub_p * 0.5).max(1.0);
+        let cxw = (w - block_width(line, p)) / 2.0;
+        block_text(
+            ui,
+            line,
+            cxw,
+            h - bar - 12.0 * p - 6.0,
+            p,
+            tint(0xffffff, al(190.0 * credit)),
+        );
+    }
     let _ = lay.below;
 }
 
@@ -1585,7 +1608,7 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool)
 /// (`short` is kept for the callers; the return trip plays the full intro too.)
 pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, accent: u32) -> bool {
     let total = if short { INTRO_RETURN_SECS } else { INTRO_SECS };
-    intro_scene(ui, w, h, elapsed.min(total), accent, true);
+    intro_scene(ui, w, h, elapsed.min(total) * SCENE_SPEED, accent, true);
     elapsed >= total
 }
 
@@ -1609,7 +1632,7 @@ pub fn launch_overlay(
     engine_ready: bool,
     accent: u32,
 ) {
-    intro_scene(ui, w, h, elapsed, accent, false);
+    intro_scene(ui, w, h, elapsed * SCENE_SPEED, accent, false);
     // The bar sits at the bottom, over a dark strip so it reads on the landscape.
     let below = h - 66.0;
     let fade = span(elapsed, 1.0, 3.0);

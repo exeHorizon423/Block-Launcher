@@ -2,6 +2,14 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (f): 60-second intro with the bundled song, more menu shortcuts
+
+- The intro is now **60 seconds** (the same six-act film, played at double speed) with cinematic black bars at the top and bottom and a music credit line near the end. Still no skip. It plays on launcher open, after Play and on return.
+- The intro song is now **Vem Vem by Jmilton**, bundled in the app (`crates/horizon-client/src/android/intro-song.mp3`, cover art and tags stripped) on the owner's statement that the artist gave permission. It fades in over 1.5 s and out over the last 4 s. Credit is in the README and in the intro. A song picked with **Custom intro song** still wins over the bundled one; **Use built-in intro sound** returns to the bundled song. The code-generated score is only a fallback if playback fails (played at double speed).
+- Launcher home (Overview) now has two more shortcut cards: **Import ZIP** (map .zip import) and **Custom intro song**. They show when the screen is tall enough for a second row; both also remain in the settings page.
+- Not done yet: "MCP Control / Java Control" layout switch in Controls. It needs a decision on what each mode changes.
+- Limits: built by GitHub Actions only, not run on a phone; the permission claim for the song is the owner's, not verified by Claude.
+
 ## Update 2026-12-19 (e): your own intro song
 
 - New setting **Custom intro song** (FPS/graphics settings page): pick any audio file (MP3, M4A, OGG, WAV, up to 40 MB) from the phone with Android's file picker. The intro then plays that song instead of the built-in score; **Use built-in intro sound** puts the built-in score back. The **Intro sound** switch still turns all intro sound off.

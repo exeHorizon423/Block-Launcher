@@ -816,7 +816,19 @@ pub fn set_intro_song(path: Option<std::path::PathBuf>) {
     *INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()) = path;
 }
 
-/// Plays the player's own song through Android's MediaPlayer until it ends
+/// The song that ships with the launcher (used with the artist's permission;
+/// credit in the README), written once to the cache so MediaPlayer can open it.
+fn bundled_song_path() -> Option<std::path::PathBuf> {
+    static SONG: &[u8] = include_bytes!("intro-song.mp3");
+    let path = cache_dir()?.join("block-intro-song.mp3");
+    let up_to_date = std::fs::metadata(&path).is_ok_and(|m| m.len() == SONG.len() as u64);
+    if !up_to_date {
+        std::fs::write(&path, SONG).ok()?;
+    }
+    Some(path)
+}
+
+/// Plays a song through Android's MediaPlayer until it ends
 /// or the app goes to the background. Returns false if it could not start.
 fn play_song_file(env: &mut JNIEnv, path: &std::path::Path) -> bool {
     let Some(path) = path.to_str() else {
@@ -839,8 +851,21 @@ fn play_song_file(env: &mut JNIEnv, path: &std::path::Path) -> bool {
         let _ = env.exception_clear();
         return false;
     };
+    let begun = std::time::Instant::now();
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let t = begun.elapsed().as_secs_f32();
+        if t >= horizon_client::volt_world::INTRO_SECS {
+            break;
+        }
+        // Fade in over 1.5 s and out over the last 4 s of the intro.
+        let volume = (t / 1.5).min(1.0).min((horizon_client::volt_world::INTRO_SECS - t) / 4.0).clamp(0.0, 1.0);
+        let _ = env.call_method(
+            player.as_obj(),
+            "setVolume",
+            "(FF)V",
+            &[JValue::Float(volume), JValue::Float(volume)],
+        );
         if INTRO_SOUND_STOP.load(std::sync::atomic::Ordering::Relaxed) {
             break;
         }
@@ -875,13 +900,18 @@ pub fn play_intro_sound(_short: bool) {
         let Ok(mut env) = vm.attach_current_thread() else {
             return;
         };
-        let song = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let song = INTRO_SONG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .or_else(bundled_song_path);
         if let Some(song) = song
             && play_song_file(&mut env, &song)
         {
             return;
         }
-        let rate = horizon_client::intro_sound::SAMPLE_RATE as i32;
+        // The built-in score is a two-minute piece played at double speed to fit the one-minute intro.
+        let rate = horizon_client::intro_sound::SAMPLE_RATE as i32 * 2;
         // STREAM_MUSIC = 3, CHANNEL_OUT_MONO = 4, ENCODING_PCM_16BIT = 2, MODE_STREAM = 1.
         let track = env.with_local_frame(16, |env| -> jni::errors::Result<GlobalRef> {
             let minimum = env
