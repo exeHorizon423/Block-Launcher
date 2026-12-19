@@ -2,6 +2,14 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (k): the bundled track is decoded inside the app and plays through AudioTrack
+
+- The previous fix still did not play the track on the owner's phone (the built-in score played instead). Because the exact failure could not be seen without a device log, the bundled MP3 is no longer played through a cache file and Android's MediaPlayer. It is now decoded inside the app with a pure-Rust decoder (`symphonia`, MP3 feature, new module `intro_track.rs`) and streamed through AudioTrack, the same path the built-in score uses, which is known to work on the phone. The MP3 file itself is unchanged.
+- The track plays once, from the start, together with the 41-second intro (fade-in 1.5 s, fade-out over the last 4 s). A song chosen with "Custom intro song" still plays through MediaPlayer.
+- New dependency: crate `symphonia-bundle-mp3` 0.5.5 (feature `mp3` of symphonia 0.5, which the project already used for Ogg); Cargo.lock +14 lines.
+- Tests: the real track decodes to 44.1 kHz stereo, about 41 s, non-silent; garbage input is rejected.
+- Limits: the Android playback code compiled only on GitHub Actions; not run on a phone by Claude.
+
 ## Update 2026-12-19 (j): fix - the bundled intro track now actually plays
 
 - **Bug fixed:** the app's cache folder was looked up on the audio helper thread, where Android's app handle is not reachable, so the bundled track was never found and the built-in generated score played instead (and the credit line never showed). The path is now found on the UI thread before the audio thread starts.

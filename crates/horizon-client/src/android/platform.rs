@@ -816,20 +816,91 @@ pub fn set_intro_song(path: Option<std::path::PathBuf>) {
     *INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()) = path;
 }
 
-/// The song that ships only in private builds, written once to the cache so MediaPlayer can open it.
-fn bundled_song_path() -> Option<std::path::PathBuf> {
-    // The public repository keeps this file empty. A private build replaces it with the
-    // team's song before compiling; an empty file means "no bundled song".
-    static SONG: &[u8] = include_bytes!("intro-song.mp3");
-    if SONG.len() < 10_000 {
-        return None;
+/// The intro track that ships inside the app (an unmodified MP3, credited in the README
+/// and in the intro). Empty in builds without the track.
+static BUNDLED_TRACK: &[u8] = include_bytes!("intro-song.mp3");
+
+/// Streams decoded PCM through AudioTrack (the same path the built-in score uses), with a
+/// 1.5 s fade-in and a fade-out over the last 4 s of the intro. Returns false if it could
+/// not start.
+fn play_pcm(env: &mut JNIEnv, pcm: &horizon_client::intro_track::Pcm) -> bool {
+    let channel_mask = if pcm.channels >= 2 { 12 } else { 4 }; // STEREO / MONO
+    let rate = pcm.rate as i32;
+    let track = env.with_local_frame(16, |env| -> jni::errors::Result<GlobalRef> {
+        let minimum = env
+            .call_static_method(
+                "android/media/AudioTrack",
+                "getMinBufferSize",
+                "(III)I",
+                &[JValue::Int(rate), JValue::Int(channel_mask), JValue::Int(2)],
+            )?
+            .i()?
+            .max(4096);
+        let track = env.new_object(
+            "android/media/AudioTrack",
+            "(IIIIII)V",
+            &[
+                JValue::Int(3),
+                JValue::Int(rate),
+                JValue::Int(channel_mask),
+                JValue::Int(2),
+                JValue::Int(minimum * 4),
+                JValue::Int(1),
+            ],
+        )?;
+        env.call_method(&track, "play", "()V", &[])?;
+        env.new_global_ref(track)
+    });
+    let Ok(track) = track else {
+        let _ = env.exception_clear();
+        log::warn!("Intro track: AudioTrack could not be started");
+        return false;
+    };
+    let frame = pcm.channels.max(1) as usize;
+    let per_second = (pcm.rate as usize * frame) as f32;
+    let intro = horizon_client::volt_world::INTRO_SECS;
+    let max_samples = (intro * per_second) as usize;
+    let end = pcm.samples.len().min(max_samples);
+    let mut at = 0usize;
+    let mut block: Vec<i16> = Vec::with_capacity(4096);
+    while at < end && !INTRO_SOUND_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+        let stop = (at + 4096).min(end);
+        block.clear();
+        for (i, &sample) in pcm.samples[at..stop].iter().enumerate() {
+            let t = (at + i) as f32 / per_second;
+            let gain = (t / 1.5).min(1.0).min((intro - t) / 4.0).clamp(0.0, 1.0);
+            block.push((sample as f32 * gain) as i16);
+        }
+        let wrote = env.with_local_frame(8, |env| -> jni::errors::Result<i32> {
+            let samples = env.new_short_array(block.len() as i32)?;
+            env.set_short_array_region(&samples, 0, &block)?;
+            // Blocks until the audio system has room, which paces the loop.
+            env.call_method(
+                track.as_obj(),
+                "write",
+                "([SII)I",
+                &[
+                    JValue::Object(&samples),
+                    JValue::Int(0),
+                    JValue::Int(block.len() as i32),
+                ],
+            )?
+            .i()
+        });
+        match wrote {
+            Ok(count) if count >= 0 => {}
+            _ => {
+                let _ = env.exception_clear();
+                break;
+            }
+        }
+        at = stop;
     }
-    let path = cache_dir()?.join("block-intro-song.mp3");
-    let up_to_date = std::fs::metadata(&path).is_ok_and(|m| m.len() == SONG.len() as u64);
-    if !up_to_date {
-        std::fs::write(&path, SONG).ok()?;
-    }
-    Some(path)
+    let _ = env.call_method(track.as_obj(), "stop", "()V", &[]);
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    let _ = env.call_method(track.as_obj(), "release", "()V", &[]);
+    let _ = env.exception_clear();
+    true
 }
 
 /// Plays a song through Android's MediaPlayer until it ends
@@ -899,14 +970,8 @@ pub fn play_intro_sound(_short: bool) {
     }) else {
         return;
     };
-    // The app's cache folder is only reachable from this (UI) thread, so the song's
-    // path is worked out here, not on the audio thread.
+    // A song the player picked (played by MediaPlayer); otherwise the bundled track.
     let own = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let credit = own.is_none();
-    let song = match own {
-        Some(path) => Some((path, 0)),
-        None => bundled_song_path().map(|path| (path, 0)),
-    };
     std::thread::spawn(move || {
         // The VM outlives the process' threads; this thread only attaches to it.
         let Ok(vm) = (unsafe { JavaVM::from_raw((vm_ptr as *mut std::ffi::c_void).cast()) }) else {
@@ -916,16 +981,22 @@ pub fn play_intro_sound(_short: bool) {
             return;
         };
         // Both start at the beginning: the 41-second bundled track and the intro are the same length.
-        if let Some((song, start_ms)) = song {
+        if let Some(song) = own {
+            if play_song_file(&mut env, &song, 0) {
+                return;
+            }
+        } else if let Some(pcm) = horizon_client::intro_track::decode_mp3(BUNDLED_TRACK) {
             // The credit line in the intro appears only while the bundled track plays.
             horizon_client::volt_world::SONG_PLAYING
-                .store(credit, std::sync::atomic::Ordering::Relaxed);
-            let played = play_song_file(&mut env, &song, start_ms);
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            let played = play_pcm(&mut env, &pcm);
             horizon_client::volt_world::SONG_PLAYING
                 .store(false, std::sync::atomic::Ordering::Relaxed);
             if played {
                 return;
             }
+        } else {
+            log::warn!("Intro: no bundled track, using the built-in score");
         }
         // The built-in score is a two-minute piece played faster to fit the intro.
         let rate = (horizon_client::intro_sound::SAMPLE_RATE as f32 * horizon_client::volt_world::SCENE_LENGTH
