@@ -2,6 +2,13 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (l): first-run music setup in private storage, SKIP button
+
+- **First start:** before the first intro a screen "DOWNLOADING MUSIC - PLEASE WAIT - MP3" shows a progress bar while the intro track is set up. As chosen by the owner, the track stays inside the APK (no download link needed, works offline); this step copies it once into the app's private internal storage (`files/.block-intro-track`: hidden name, no .mp3 extension, in the app's own protected folder, so no file manager or gallery lists it). Later starts skip the screen. If the copy fails, playback uses the copy inside the app; if there is no track, the built-in score plays.
+- The intro plays the track from that private file (decoded in the app, streamed through AudioTrack).
+- **SKIP button:** a small SKIP button in the top-right corner during the intro (and the setup screen) ends it at once and stops the music. The rest of the screen still ignores taps. Applies to launcher open and return from the game; Play still launches directly.
+- Limits: Android code is compiled only by GitHub Actions; not run on a phone by Claude. "Downloading" is a local copy from the APK, not an internet download.
+
 ## Update 2026-12-19 (k): the bundled track is decoded inside the app and plays through AudioTrack
 
 - The previous fix still did not play the track on the owner's phone (the built-in score played instead). Because the exact failure could not be seen without a device log, the bundled MP3 is no longer played through a cache file and Android's MediaPlayer. It is now decoded inside the app with a pure-Rust decoder (`symphonia`, MP3 feature, new module `intro_track.rs`) and streamed through AudioTrack, the same path the built-in score uses, which is known to work on the phone. The MP3 file itself is unchanged.

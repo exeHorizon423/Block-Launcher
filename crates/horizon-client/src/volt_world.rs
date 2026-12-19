@@ -1630,6 +1630,46 @@ pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, ac
     elapsed >= total
 }
 
+/// The one-time screen shown on the first start while the intro music is prepared.
+pub fn music_setup_screen(ui: &mut Ui, w: f32, h: f32, elapsed: f32, progress: f32, accent: u32) {
+    fill(ui, 0.0, 0.0, w, h, rgb(0x08090d));
+    let u = (w / 320.0).clamp(1.0, 3.0).floor().max(1.0);
+    let title = "DOWNLOADING MUSIC";
+    let sub = "PLEASE WAIT - MP3";
+    let p = (u * 2.0).max(2.0);
+    let ty = h * 0.40;
+    block_text(
+        ui,
+        title,
+        (w - block_width(title, p)) / 2.0,
+        ty,
+        p,
+        rgb(0xffffff),
+    );
+    let p2 = u.max(1.0);
+    block_text(
+        ui,
+        sub,
+        (w - block_width(sub, p2)) / 2.0,
+        ty + 12.0 * p + 6.0,
+        p2,
+        tint(0xb8bcc8, 220),
+    );
+    let bw = (w * 0.5).min(420.0);
+    let bx = (w - bw) / 2.0;
+    let by = ty + 12.0 * p + 12.0 * p2 + 24.0;
+    fill(ui, bx, by, bw, 8.0, rgb(0x2a2d38));
+    fill(
+        ui,
+        bx,
+        by,
+        bw * progress.clamp(0.0, 1.0),
+        8.0,
+        tint(accent, 255),
+    );
+    let _ = elapsed;
+}
+
 /// How far the launch has come, 0..=1. It follows the clock up to the
 /// minimum time but holds back at 85% until the game engine is really ready,
 /// so the bar never claims more than the launcher knows.

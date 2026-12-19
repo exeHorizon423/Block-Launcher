@@ -327,6 +327,21 @@ pub fn cache_dir() -> Option<std::path::PathBuf> {
     })
 }
 
+/// The app's private files folder (internal storage: not visible in a file manager).
+pub fn files_dir() -> Option<std::path::PathBuf> {
+    with_context(|env, activity| {
+        let file = env
+            .call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])?
+            .l()?;
+        let path = jni::objects::JString::from(
+            env.call_method(&file, "getAbsolutePath", "()Ljava/lang/String;", &[])?
+                .l()?,
+        );
+        let text: String = env.get_string(&path)?.into();
+        Ok(std::path::PathBuf::from(text))
+    })
+}
+
 pub fn open_repository() -> bool {
     open_url("https://github.com/exeHorizon423/Volt-launcher")
 }
@@ -820,6 +835,51 @@ pub fn set_intro_song(path: Option<std::path::PathBuf>) {
 /// and in the intro). Empty in builds without the track.
 static BUNDLED_TRACK: &[u8] = include_bytes!("intro-song.mp3");
 
+/// First-run setup of the intro music: 0 = not started, 1 = working, 2 = ready, 3 = failed.
+static TRACK_STATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Where the intro track is kept: the app's private internal storage, with a hidden name
+/// and no .mp3 extension, so no file manager or gallery shows it.
+fn intro_track_file() -> Option<std::path::PathBuf> {
+    Some(files_dir()?.join(".block-intro-track"))
+}
+
+/// 0..=3, see TRACK_STATE. Looks for an already prepared track the first time it is asked.
+pub fn intro_track_state() -> u8 {
+    use std::sync::atomic::Ordering::Relaxed;
+    if TRACK_STATE.load(Relaxed) == 0 {
+        if BUNDLED_TRACK.len() < 10_000 {
+            TRACK_STATE.store(3, Relaxed); // this build has no track
+        } else if let Some(path) = intro_track_file()
+            && std::fs::metadata(&path).is_ok_and(|m| m.len() == BUNDLED_TRACK.len() as u64)
+        {
+            TRACK_STATE.store(2, Relaxed);
+        }
+    }
+    TRACK_STATE.load(Relaxed)
+}
+
+/// Starts the one-time setup that puts the intro track into the app's private storage.
+pub fn prepare_intro_track() {
+    use std::sync::atomic::Ordering::Relaxed;
+    if TRACK_STATE.load(Relaxed) == 1 {
+        return;
+    }
+    // The folder is only reachable from this (UI) thread.
+    let Some(path) = intro_track_file() else {
+        TRACK_STATE.store(3, Relaxed);
+        return;
+    };
+    TRACK_STATE.store(1, Relaxed);
+    std::thread::spawn(move || {
+        let temp = path.with_extension("part");
+        let done = std::fs::write(&temp, BUNDLED_TRACK)
+            .and_then(|()| std::fs::rename(&temp, &path))
+            .is_ok();
+        TRACK_STATE.store(if done { 2 } else { 3 }, Relaxed);
+    });
+}
+
 /// Streams decoded PCM through AudioTrack (the same path the built-in score uses), with a
 /// 1.5 s fade-in and a fade-out over the last 4 s of the intro. Returns false if it could
 /// not start.
@@ -972,6 +1032,7 @@ pub fn play_intro_sound(_short: bool) {
     };
     // A song the player picked (played by MediaPlayer); otherwise the bundled track.
     let own = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let stored = intro_track_file();
     std::thread::spawn(move || {
         // The VM outlives the process' threads; this thread only attaches to it.
         let Ok(vm) = (unsafe { JavaVM::from_raw((vm_ptr as *mut std::ffi::c_void).cast()) }) else {
@@ -985,7 +1046,11 @@ pub fn play_intro_sound(_short: bool) {
             if play_song_file(&mut env, &song, 0) {
                 return;
             }
-        } else if let Some(pcm) = horizon_client::intro_track::decode_mp3(BUNDLED_TRACK) {
+        } else if let Some(pcm) = stored
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| horizon_client::intro_track::decode_mp3(&bytes))
+            .or_else(|| horizon_client::intro_track::decode_mp3(BUNDLED_TRACK))
+        {
             // The credit line in the intro appears only while the bundled track plays.
             horizon_client::volt_world::SONG_PLAYING
                 .store(true, std::sync::atomic::Ordering::Relaxed);

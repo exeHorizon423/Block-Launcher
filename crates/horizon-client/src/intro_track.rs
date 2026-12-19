@@ -27,11 +27,11 @@ impl Pcm {
 }
 
 /// Decodes a whole MP3. Returns `None` for empty or unreadable data.
-pub fn decode_mp3(bytes: &'static [u8]) -> Option<Pcm> {
+pub fn decode_mp3(bytes: &[u8]) -> Option<Pcm> {
     if bytes.len() < 1024 {
         return None;
     }
-    let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
+    let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
     let mut hint = Hint::new();
     hint.with_extension("mp3");
     let probed = symphonia::default::get_probe()
@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn the_bundled_track_decodes_to_its_full_length() {
-        let bytes: &'static [u8] = include_bytes!("android/intro-song.mp3");
+        let bytes: &[u8] = include_bytes!("android/intro-song.mp3");
         if bytes.len() < 10_000 {
             return; // the public placeholder: no bundled track
         }

@@ -167,6 +167,7 @@ pub(crate) enum Action {
     ToggleServerSkinSync,
     ChooseWallpaper,
     ChooseIntroSong,
+    SkipIntro,
     ResetIntroSong,
     ResetWallpaper,
     SetupPickBackground,
@@ -5915,29 +5916,59 @@ impl Launcher {
         if self.launch_anim.is_none()
             && let Some((started, short)) = self.intro.as_mut()
         {
-            // The BLOCK intro covers the launcher, swallows taps and ends by itself.
+            // The BLOCK intro covers the launcher and ends by itself; a small SKIP
+            // button in the top-right corner ends it early.
             let first = started.is_none();
-            let start = *started.get_or_insert_with(std::time::Instant::now);
-            let short = *short;
-            if first && self.catalog.config.intro_sound {
-                crate::platform::set_intro_song(
-                    Some(intro_song_path(&self.home)).filter(|p| p.is_file()),
+            let sound = self.catalog.config.intro_sound;
+            // First start: the intro music is put into the app's private storage first.
+            let mut waiting = false;
+            if first && sound && crate::platform::intro_track_state() < 2 {
+                let begun = *self.music_setup.get_or_insert_with(|| {
+                    crate::platform::prepare_intro_track();
+                    std::time::Instant::now()
+                });
+                let seen = begun.elapsed().as_secs_f32();
+                waiting = crate::platform::intro_track_state() == 1 || seen < 1.6;
+                let progress = if waiting { (seen / 1.6).min(0.95) } else { 1.0 };
+                horizon_client::volt_world::music_setup_screen(
+                    &mut ui,
+                    w,
+                    h,
+                    seen,
+                    progress,
+                    self.catalog.config.launcher_accent,
                 );
-                crate::platform::play_intro_sound(short);
             }
-            let finished = horizon_client::volt_world::launcher_intro(
-                &mut ui,
-                w,
-                h,
-                start.elapsed().as_secs_f32(),
-                short,
-                self.catalog.config.launcher_accent,
-            );
+            if !waiting {
+                let start = *started.get_or_insert_with(std::time::Instant::now);
+                let short = *short;
+                if first && sound {
+                    crate::platform::set_intro_song(
+                        Some(intro_song_path(&self.home)).filter(|p| p.is_file()),
+                    );
+                    crate::platform::play_intro_sound(short);
+                }
+                let finished = horizon_client::volt_world::launcher_intro(
+                    &mut ui,
+                    w,
+                    h,
+                    start.elapsed().as_secs_f32(),
+                    short,
+                    self.catalog.config.launcher_accent,
+                );
+                if finished {
+                    self.intro = None;
+                }
+            }
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
-            if finished {
-                self.intro = None;
+            if self.intro.is_some() {
+                // The only tappable thing while the intro runs: a small SKIP corner button.
+                let r = [w - 84.0, 14.0, 70.0, 28.0];
+                ui.rounded(r[0], r[1], r[2], r[3], 8.0, 0x99_000000);
+                ui.text(Face::LauncherMedium, 12.0, r[0] + 18.0, r[1] + 7.0, 0xff_ffffff, "SKIP");
+                self.targets.push((r, Action::SkipIntro));
             }
         }
         if let Some([top, bottom, maximum]) = self.list_view
@@ -6606,6 +6637,11 @@ impl Launcher {
                 if let Err(e) = crate::documents::begin_intro_song(intro_song_path(&self.home)) {
                     self.catalog.status = e;
                 }
+            }
+            Some(Action::SkipIntro) => {
+                crate::platform::INTRO_SOUND_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.intro = None;
+                self.music_setup = None;
             }
             Some(Action::ResetIntroSong) => {
                 self.catalog.status = match std::fs::remove_file(intro_song_path(&self.home)) {
