@@ -899,6 +899,14 @@ pub fn play_intro_sound(_short: bool) {
     }) else {
         return;
     };
+    // The app's cache folder is only reachable from this (UI) thread, so the song's
+    // path is worked out here, not on the audio thread.
+    let own = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let credit = own.is_none();
+    let song = match own {
+        Some(path) => Some((path, 0)),
+        None => bundled_song_path().map(|path| (path, 0)),
+    };
     std::thread::spawn(move || {
         // The VM outlives the process' threads; this thread only attaches to it.
         let Ok(vm) = (unsafe { JavaVM::from_raw((vm_ptr as *mut std::ffi::c_void).cast()) }) else {
@@ -908,12 +916,6 @@ pub fn play_intro_sound(_short: bool) {
             return;
         };
         // Both start at the beginning: the 41-second bundled track and the intro are the same length.
-        let own = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let credit = own.is_none();
-        let song = match own {
-            Some(path) => Some((path, 0)),
-            None => bundled_song_path().map(|path| (path, 0)),
-        };
         if let Some((song, start_ms)) = song {
             // The credit line in the intro appears only while the bundled track plays.
             horizon_client::volt_world::SONG_PLAYING

@@ -2,6 +2,11 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (j): fix - the bundled intro track now actually plays
+
+- **Bug fixed:** the app's cache folder was looked up on the audio helper thread, where Android's app handle is not reachable, so the bundled track was never found and the built-in generated score played instead (and the credit line never showed). The path is now found on the UI thread before the audio thread starts.
+- README credit text updated: the track is published by its channel as "copyright free"; the owner states it may be used publicly. Claude did not independently verify the licence terms ("Unverified" in the audit report). The credit stays in README and in the intro.
+
 ## Update 2026-12-19 (i): intro track is now "NO BATIDAO" by ZXKAI (MG Plays), private builds only
 
 - The bundled intro track is **NO BATIDÃO - ZXKAI** from the channel No Copyright Music - MG Plays, replacing the earlier song. The MP3 is stored **unmodified** (audio stream copied with `-c copy`, cover art and tags removed only).

@@ -113,5 +113,4 @@ still builds and everything except map search works.
 
 ## Credits
 
-- Intro music (private team builds): **"NO BATIDÃO"** by **ZXKAI**, from the channel **No Copyright Music - MG Plays** (https://youtu.be/ZKlJckriktw). All rights stay with the artist and the channel; this project does not own or claim the music. The file is bundled unmodified (no re-encoding) and shown in the intro credit line.
-- **Permission status: not verified.** The video is labelled "copyright free", but its exact licence terms (and whether they allow embedding and redistributing the MP3 inside an app) have not been checked. Public APK builds must **not** include the track until the creator's permission or licence terms are confirmed in writing. In the public tree `crates/horizon-client/src/android/intro-song.mp3` stays an empty placeholder and the built-in generated score plays.
+- Intro music: **"NO BATIDÃO"** by **ZXKAI**, from the channel **No Copyright Music - MG Plays** (https://youtu.be/ZKlJckriktw). The video is published as "copyright free / no copyright music". All rights stay with the artist and the channel; this project does not own or claim the music. The file is bundled unmodified (no re-encoding) and credited in the intro. If the artist or channel asks for removal, the file is deleted and the built-in generated score plays instead.
