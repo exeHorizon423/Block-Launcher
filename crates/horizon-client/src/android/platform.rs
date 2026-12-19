@@ -809,6 +809,55 @@ pub fn display_rotation() -> i32 {
 pub static INTRO_SOUND_STOP: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// The audio file the player picked as the intro song, if any.
+static INTRO_SONG: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+pub fn set_intro_song(path: Option<std::path::PathBuf>) {
+    *INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()) = path;
+}
+
+/// Plays the player's own song through Android's MediaPlayer until it ends
+/// or the app goes to the background. Returns false if it could not start.
+fn play_song_file(env: &mut JNIEnv, path: &std::path::Path) -> bool {
+    let Some(path) = path.to_str() else {
+        return false;
+    };
+    let started = env.with_local_frame(16, |env| -> jni::errors::Result<GlobalRef> {
+        let player = env.new_object("android/media/MediaPlayer", "()V", &[])?;
+        let file = env.new_string(path)?;
+        env.call_method(
+            &player,
+            "setDataSource",
+            "(Ljava/lang/String;)V",
+            &[JValue::Object(&file)],
+        )?;
+        env.call_method(&player, "prepare", "()V", &[])?;
+        env.call_method(&player, "start", "()V", &[])?;
+        env.new_global_ref(player)
+    });
+    let Ok(player) = started else {
+        let _ = env.exception_clear();
+        return false;
+    };
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if INTRO_SOUND_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+            break;
+        }
+        let playing = env
+            .call_method(player.as_obj(), "isPlaying", "()Z", &[])
+            .and_then(|v| v.z())
+            .unwrap_or(false);
+        if !playing {
+            break;
+        }
+    }
+    let _ = env.call_method(player.as_obj(), "stop", "()V", &[]);
+    let _ = env.call_method(player.as_obj(), "release", "()V", &[]);
+    let _ = env.exception_clear();
+    true
+}
+
 pub fn play_intro_sound(_short: bool) {
     INTRO_SOUND_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
     let Some(vm_ptr) = crate::APP.with(|slot| {
@@ -826,6 +875,12 @@ pub fn play_intro_sound(_short: bool) {
         let Ok(mut env) = vm.attach_current_thread() else {
             return;
         };
+        let song = INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(song) = song
+            && play_song_file(&mut env, &song)
+        {
+            return;
+        }
         let rate = horizon_client::intro_sound::SAMPLE_RATE as i32;
         // STREAM_MUSIC = 3, CHANNEL_OUT_MONO = 4, ENCODING_PCM_16BIT = 2, MODE_STREAM = 1.
         let track = env.with_local_frame(16, |env| -> jni::errors::Result<GlobalRef> {

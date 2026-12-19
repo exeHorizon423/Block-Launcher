@@ -166,6 +166,8 @@ pub(crate) enum Action {
     ToggleSlimModel,
     ToggleServerSkinSync,
     ChooseWallpaper,
+    ChooseIntroSong,
+    ResetIntroSong,
     ResetWallpaper,
     SetupPickBackground,
     AckEditionNotice,
@@ -787,6 +789,12 @@ const DEFAULT_WALLPAPER: &[u8] = include_bytes!("default-wallpaper.jpg");
 /// Where the launcher keeps the wallpaper the player picked.
 fn wallpaper_path(home: &std::path::Path) -> std::path::PathBuf {
     home.join("launcher-wallpaper.png")
+}
+
+/// Where the launcher keeps the intro song the player picked from the phone.
+/// The song stays on the phone: it is never part of the app or the repository.
+fn intro_song_path(home: &std::path::Path) -> std::path::PathBuf {
+    home.join("intro-song.audio")
 }
 
 /// What each home and hotbar destination does.
@@ -4112,6 +4120,24 @@ impl DrawCtx<'_> {
                 false,
             ),
             (
+                "Custom intro song",
+                if intro_song_path(&self.home).is_file() {
+                    "Your song".to_owned()
+                } else {
+                    "Built-in".to_owned()
+                },
+                Action::ChooseIntroSong,
+                None,
+                false,
+            ),
+            (
+                "Use built-in intro sound",
+                String::new(),
+                Action::ResetIntroSong,
+                None,
+                false,
+            ),
+            (
                 "Dynamic menu / idle FPS",
                 Item::VoltDynamicFps.value(ex),
                 Action::VoltExtra(Item::VoltDynamicFps),
@@ -5885,6 +5911,9 @@ impl Launcher {
             let start = *started.get_or_insert_with(std::time::Instant::now);
             let short = *short;
             if first && self.catalog.config.intro_sound {
+                crate::platform::set_intro_song(
+                    Some(intro_song_path(&self.home)).filter(|p| p.is_file()),
+                );
                 crate::platform::play_intro_sound(short);
             }
             let finished = horizon_client::volt_world::launcher_intro(
@@ -6564,6 +6593,20 @@ impl Launcher {
                 self.bg_setup_pending = false;
                 let _ = std::fs::write(self.home.join(BACKGROUND_SETUP_MARKER), b"skipped");
             }
+            Some(Action::ChooseIntroSong) => {
+                if let Err(e) = crate::documents::begin_intro_song(intro_song_path(&self.home)) {
+                    self.catalog.status = e;
+                }
+            }
+            Some(Action::ResetIntroSong) => {
+                self.catalog.status = match std::fs::remove_file(intro_song_path(&self.home)) {
+                    Ok(()) => "Built-in intro sound restored.".into(),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        "The built-in intro sound is already in use.".into()
+                    }
+                    Err(e) => format!("Could not remove the song: {e}"),
+                };
+            }
             Some(Action::ChooseWallpaper) => {
                 if let Err(e) = crate::documents::begin_wallpaper(wallpaper_path(&self.home)) {
                     self.catalog.status = e;
@@ -6772,6 +6815,9 @@ impl Launcher {
                 self.launch_anim = horizon_client::official_install::ready(&self.home)
                     .then(std::time::Instant::now);
                 if self.launch_anim.is_some() && self.catalog.config.intro_sound {
+                    crate::platform::set_intro_song(
+                        Some(intro_song_path(&self.home)).filter(|p| p.is_file()),
+                    );
                     crate::platform::play_intro_sound(false);
                 }
                 self.needs_redraw = true;

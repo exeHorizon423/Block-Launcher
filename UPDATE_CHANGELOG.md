@@ -2,6 +2,12 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (e): your own intro song
+
+- New setting **Custom intro song** (FPS/graphics settings page): pick any audio file (MP3, M4A, OGG, WAV, up to 40 MB) from the phone with Android's file picker. The intro then plays that song instead of the built-in score; **Use built-in intro sound** puts the built-in score back. The **Intro sound** switch still turns all intro sound off.
+- The song is copied only into the launcher's private folder on the phone (`intro-song.audio`). It is not part of the APK and not in the repository, so no copyrighted music is distributed. Playback uses Android's MediaPlayer and stops when the app goes to the background or the song ends (a song shorter than 2 minutes is followed by silence).
+- Limits: built by GitHub Actions only, not run on a phone by Claude; the file picker and MediaPlayer path is untested on a device.
+
 ## Update 2026-12-19 (d): 2-minute intro, "Minecraft Block Edition" menu text
 
 ### Main menu text
