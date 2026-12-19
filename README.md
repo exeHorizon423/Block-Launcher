@@ -2,7 +2,7 @@
 
 # BLOCK LAUNCHER
 
-**Minecraft Rust Edition 26.3 for Android (ARM64)**
+**Minecraft Block Edition 26.3 for Android (ARM64)**
 
 A launcher and game client whose engine is written in Rust (wgpu), not Java.
 

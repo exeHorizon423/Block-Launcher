@@ -801,10 +801,16 @@ pub fn display_rotation() -> i32 {
     .unwrap_or(0)
 }
 
-/// Plays the BLOCK intro sound once. The audio is synthesised in code
-/// (`intro_sound`), so there is no file; it is played through an Android
-/// `AudioTrack` on a helper thread, so the first frame is never delayed.
-pub fn play_intro_sound(short: bool) {
+/// Plays the BLOCK intro score once (two minutes, synthesised in code by
+/// `intro_sound`, so there is no file). It streams through an Android
+/// `AudioTrack` on a helper thread, block by block, so it starts at once, never
+/// holds the whole score in memory and never delays the first frame.
+/// Set while the app is in the background so the long intro score stops.
+pub static INTRO_SOUND_STOP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub fn play_intro_sound(_short: bool) {
+    INTRO_SOUND_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
     let Some(vm_ptr) = crate::APP.with(|slot| {
         slot.borrow()
             .as_ref()
@@ -813,12 +819,6 @@ pub fn play_intro_sound(short: bool) {
         return;
     };
     std::thread::spawn(move || {
-        let total = if short {
-            horizon_client::volt_world::INTRO_RETURN_SECS
-        } else {
-            horizon_client::volt_world::INTRO_SECS
-        };
-        let pcm = horizon_client::intro_sound::synth(total);
         // The VM outlives the process' threads; this thread only attaches to it.
         let Ok(vm) = (unsafe { JavaVM::from_raw((vm_ptr as *mut std::ffi::c_void).cast()) }) else {
             return;
@@ -826,41 +826,71 @@ pub fn play_intro_sound(short: bool) {
         let Ok(mut env) = vm.attach_current_thread() else {
             return;
         };
-        let result = env.with_local_frame(32, |env| -> jni::errors::Result<()> {
-            let bytes = (pcm.len() * 2) as i32;
-            // STREAM_MUSIC = 3, CHANNEL_OUT_MONO = 4, ENCODING_PCM_16BIT = 2, MODE_STATIC = 0.
+        let rate = horizon_client::intro_sound::SAMPLE_RATE as i32;
+        // STREAM_MUSIC = 3, CHANNEL_OUT_MONO = 4, ENCODING_PCM_16BIT = 2, MODE_STREAM = 1.
+        let track = env.with_local_frame(16, |env| -> jni::errors::Result<GlobalRef> {
+            let minimum = env
+                .call_static_method(
+                    "android/media/AudioTrack",
+                    "getMinBufferSize",
+                    "(III)I",
+                    &[JValue::Int(rate), JValue::Int(4), JValue::Int(2)],
+                )?
+                .i()?
+                .max(4096);
             let track = env.new_object(
                 "android/media/AudioTrack",
                 "(IIIIII)V",
                 &[
                     JValue::Int(3),
-                    JValue::Int(horizon_client::intro_sound::SAMPLE_RATE as i32),
+                    JValue::Int(rate),
                     JValue::Int(4),
                     JValue::Int(2),
-                    JValue::Int(bytes),
-                    JValue::Int(0),
-                ],
-            )?;
-            let samples = env.new_short_array(pcm.len() as i32)?;
-            env.set_short_array_region(&samples, 0, &pcm)?;
-            env.call_method(
-                &track,
-                "write",
-                "([SII)I",
-                &[
-                    JValue::Object(&samples),
-                    JValue::Int(0),
-                    JValue::Int(pcm.len() as i32),
+                    JValue::Int(minimum * 4),
+                    JValue::Int(1),
                 ],
             )?;
             env.call_method(&track, "play", "()V", &[])?;
-            std::thread::sleep(std::time::Duration::from_secs_f32(total + 0.4));
-            env.call_method(&track, "release", "()V", &[])?;
-            Ok(())
+            env.new_global_ref(track)
         });
-        if result.is_err() {
+        let Ok(track) = track else {
             let _ = env.exception_clear();
-            log::warn!("Intro sound could not be played");
+            log::warn!("Intro sound could not be started");
+            return;
+        };
+        let mut synth = horizon_client::intro_sound::Synth::new();
+        let mut block = Vec::with_capacity(4096);
+        while !synth.done() && !INTRO_SOUND_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+            block.clear();
+            synth.fill(&mut block, 4096);
+            let wrote = env.with_local_frame(8, |env| -> jni::errors::Result<i32> {
+                let samples = env.new_short_array(block.len() as i32)?;
+                env.set_short_array_region(&samples, 0, &block)?;
+                // Blocks until the audio system has room, which paces the loop.
+                env.call_method(
+                    track.as_obj(),
+                    "write",
+                    "([SII)I",
+                    &[
+                        JValue::Object(&samples),
+                        JValue::Int(0),
+                        JValue::Int(block.len() as i32),
+                    ],
+                )?
+                .i()
+            });
+            match wrote {
+                Ok(count) if count >= 0 => {}
+                _ => {
+                    let _ = env.exception_clear();
+                    break;
+                }
+            }
         }
+        // `stop` on a stream lets what was written finish playing.
+        let _ = env.call_method(track.as_obj(), "stop", "()V", &[]);
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let _ = env.call_method(track.as_obj(), "release", "()V", &[]);
+        let _ = env.exception_clear();
     });
 }

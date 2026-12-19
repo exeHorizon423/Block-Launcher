@@ -98,9 +98,8 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
         256.0,
         64.0,
     );
-    // The edition line under the logo. The banner texture only knows
-    // "VOLT EDITION", so the name is set as text in the same spot.
-    let edition = "RUST EDITION";
+    // The edition line under the logo, set as plain text in the game's own font.
+    let edition = "Minecraft Block Edition";
     let ew = HudBatch::text_width(atlas, edition);
     // Set at the vanilla edition banner's size (it is 128 wide) rather than
     // at the 8-pixel text size, so it reads clearly under the logo.
@@ -113,8 +112,9 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
         rgba(255, 255, 255, 255),
         true,
     );
-    let k = (118.0 / ew).clamp(1.0, 2.6);
-    let (cx, cy) = ((w / 2.0).floor(), 30.0 + 44.0 + 2.0);
+    // About as wide as the logo's lettering, so it reads at a glance.
+    let k = (210.0 / ew).clamp(1.0, 3.4);
+    let (cx, cy) = ((w / 2.0).floor(), 30.0 + 44.0 + 4.0);
     for v in &mut batch.vertices[start..] {
         let [x, y] = v.pos;
         v.pos = [cx + x * k, cy + y * k];
@@ -1983,7 +1983,7 @@ impl Title {
                     h,
                     self.started.elapsed().as_secs_f32(),
                 );
-                let version = format!("Minecraft Rust Edition {}", horizon_core::VANILLA_VERSION);
+                let version = format!("Minecraft Block Edition {}", horizon_core::VANILLA_VERSION);
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
@@ -3757,9 +3757,9 @@ mod classic_tests {
         assert_eq!(batch.vertices[0].pos, [cx - 128.0, 30.0]);
         assert_eq!(batch.vertices[2].pos, [cx + 128.0, 74.0]);
         assert_eq!(batch.vertices[2].uv, [1.0, 44.0 / 64.0]);
-        assert_eq!(batch.vertices[6].pos, [cx - 64.0, 67.0]);
-        assert_eq!(batch.vertices[8].pos, [cx + 64.0, 81.0]);
-        assert_eq!(batch.vertices[8].uv, [1.0, 14.0 / 16.0]);
+        // The edition line is plain text ("Minecraft Block Edition") under the logo, centred on it.
+        let edition = &batch.vertices[6..batch.vertices.len().min(6 + 6 * 23 * 2)];
+        assert!(edition.iter().all(|v| v.pos[1] >= 74.0));
         for i in 0..3 {
             let quad = batch
                 .vertices

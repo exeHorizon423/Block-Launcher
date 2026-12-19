@@ -759,6 +759,7 @@ impl ApplicationHandler for Launcher {
     }
     fn suspended(&mut self, events: &ActiveEventLoop) {
         crate::diagnostics::heartbeat("suspended", || serde_json::json!({}));
+        crate::platform::INTRO_SOUND_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
         if self.game.is_some() {
             let _ = self.run_game_guarded(events, |game| game.suspended(events));
             return;
