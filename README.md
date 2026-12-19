@@ -113,4 +113,4 @@ still builds and everything except map search works.
 
 ## Credits
 
-- Intro music: **"NO BATIDÃO"** by **ZXKAI**, from the channel **No Copyright Music - MG Plays** (https://youtu.be/ZKlJckriktw). The video is published as "copyright free / no copyright music". All rights stay with the artist and the channel; this project does not own or claim the music. The file is bundled unmodified (no re-encoding) and credited in the intro. If the artist or channel asks for removal, the file is deleted and the built-in generated score plays instead.
+- Intro music: **"NO BATIDÃO"** by **ZXKAI**, from the channel **No Copyright Music - MG Plays** (https://youtu.be/ZKlJckriktw). The video is published as "copyright free / no copyright music". All rights stay with the artist and the channel; this project does not own or claim the music. The MP3 is **not part of the app or of this repository**: it is offered unmodified on the project's GitHub release page, and the player imports it once with **Import Link** (the launcher shows "Please install Intro Link" until then). If the artist or channel asks for removal, the release file is deleted.

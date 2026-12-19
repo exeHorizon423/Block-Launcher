@@ -831,53 +831,33 @@ pub fn set_intro_song(path: Option<std::path::PathBuf>) {
     *INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()) = path;
 }
 
-/// The intro track that ships inside the app (an unmodified MP3, credited in the README
-/// and in the intro). Empty in builds without the track.
-static BUNDLED_TRACK: &[u8] = include_bytes!("intro-song.mp3");
-
-/// First-run setup of the intro music: 0 = not started, 1 = working, 2 = ready, 3 = failed.
+/// Whether the intro link (an MP3 the player imported) is installed: 0 = not checked yet,
+/// 2 = installed, 3 = missing. Nothing is bundled in the app.
 static TRACK_STATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// Where the intro track is kept: the app's private internal storage, with a hidden name
+/// Where the intro link is kept: the app's private internal storage, with a hidden name
 /// and no .mp3 extension, so no file manager or gallery shows it.
-fn intro_track_file() -> Option<std::path::PathBuf> {
+/// Only reachable from the UI thread.
+pub fn intro_track_file() -> Option<std::path::PathBuf> {
     Some(files_dir()?.join(".block-intro-track"))
 }
 
-/// 0..=3, see TRACK_STATE. Looks for an already prepared track the first time it is asked.
+/// 2 when a valid intro link is installed, 3 when it is not. Checked once, then cached
+/// (an import marks it ready with `mark_intro_track_ready`).
 pub fn intro_track_state() -> u8 {
     use std::sync::atomic::Ordering::Relaxed;
     if TRACK_STATE.load(Relaxed) == 0 {
-        if BUNDLED_TRACK.len() < 10_000 {
-            TRACK_STATE.store(3, Relaxed); // this build has no track
-        } else if let Some(path) = intro_track_file()
-            && std::fs::metadata(&path).is_ok_and(|m| m.len() == BUNDLED_TRACK.len() as u64)
-        {
-            TRACK_STATE.store(2, Relaxed);
-        }
+        let found = intro_track_file()
+            .and_then(|path| std::fs::metadata(path).ok())
+            .is_some_and(|m| m.len() >= 10_000);
+        TRACK_STATE.store(if found { 2 } else { 3 }, Relaxed);
     }
     TRACK_STATE.load(Relaxed)
 }
 
-/// Starts the one-time setup that puts the intro track into the app's private storage.
-pub fn prepare_intro_track() {
-    use std::sync::atomic::Ordering::Relaxed;
-    if TRACK_STATE.load(Relaxed) == 1 {
-        return;
-    }
-    // The folder is only reachable from this (UI) thread.
-    let Some(path) = intro_track_file() else {
-        TRACK_STATE.store(3, Relaxed);
-        return;
-    };
-    TRACK_STATE.store(1, Relaxed);
-    std::thread::spawn(move || {
-        let temp = path.with_extension("part");
-        let done = std::fs::write(&temp, BUNDLED_TRACK)
-            .and_then(|()| std::fs::rename(&temp, &path))
-            .is_ok();
-        TRACK_STATE.store(if done { 2 } else { 3 }, Relaxed);
-    });
+/// Called after a successful import: the next frame leaves the install screen.
+pub fn mark_intro_track_ready() {
+    TRACK_STATE.store(2, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Streams decoded PCM through AudioTrack (the same path the built-in score uses), with a
@@ -1049,9 +1029,8 @@ pub fn play_intro_sound(_short: bool) {
         } else if let Some(pcm) = stored
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| horizon_client::intro_track::decode_mp3(&bytes))
-            .or_else(|| horizon_client::intro_track::decode_mp3(BUNDLED_TRACK))
         {
-            // The credit line in the intro appears only while the bundled track plays.
+            // The credit line in the intro appears only while the intro link plays.
             horizon_client::volt_world::SONG_PLAYING
                 .store(true, std::sync::atomic::Ordering::Relaxed);
             let played = play_pcm(&mut env, &pcm);
@@ -1061,7 +1040,7 @@ pub fn play_intro_sound(_short: bool) {
                 return;
             }
         } else {
-            log::warn!("Intro: no bundled track, using the built-in score");
+            log::warn!("Intro: no intro link installed, using the built-in score");
         }
         // The built-in score is a two-minute piece played faster to fit the intro.
         let rate = (horizon_client::intro_sound::SAMPLE_RATE as f32 * horizon_client::volt_world::SCENE_LENGTH

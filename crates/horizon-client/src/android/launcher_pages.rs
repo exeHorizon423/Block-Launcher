@@ -167,8 +167,8 @@ pub(crate) enum Action {
     ToggleServerSkinSync,
     ChooseWallpaper,
     ChooseIntroSong,
+    LeaveLauncher,
     SkipIntro,
-    ResetIntroSong,
     ResetWallpaper,
     SetupPickBackground,
     AckEditionNotice,
@@ -792,10 +792,10 @@ fn wallpaper_path(home: &std::path::Path) -> std::path::PathBuf {
     home.join("launcher-wallpaper.png")
 }
 
-/// Where the launcher keeps the intro song the player picked from the phone.
-/// The song stays on the phone: it is never part of the app or the repository.
-fn intro_song_path(home: &std::path::Path) -> std::path::PathBuf {
-    home.join("intro-song.audio")
+/// Where the intro link (MP3) is installed: the app's private storage. It is never part of
+/// the app or the repository; the player imports it from the project's GitHub release.
+fn intro_link_path(home: &std::path::Path) -> std::path::PathBuf {
+    crate::platform::intro_track_file().unwrap_or_else(|| home.join(".block-intro-track"))
 }
 
 /// What each home and hotbar destination does.
@@ -1147,7 +1147,7 @@ impl DrawCtx<'_> {
                         ("Shaders", "Volt Shaders & shader packs", Action::Page(Page::Shaders)),
                         ("Files", "Imported content and folders", Action::Page(Page::Installed)),
                         ("Import ZIP", "Add a map or pack from a .zip", Action::ImportMap),
-                        ("Custom intro song", "Pick your own song for the intro", Action::ChooseIntroSong),
+                        ("Import intro link", "Pick the intro link MP3 again", Action::ChooseIntroSong),
                     ];
                     for (i, (label, note, action)) in links.iter().enumerate().take(rows * 2) {
                         let (row, col) = ((i / 2) as f32, (i % 2) as f32);
@@ -4130,20 +4130,13 @@ impl DrawCtx<'_> {
                 false,
             ),
             (
-                "Custom intro song",
-                if intro_song_path(&self.home).is_file() {
-                    "Your song".to_owned()
+                "Import intro link",
+                if crate::platform::intro_track_state() == 2 {
+                    "Installed".to_owned()
                 } else {
-                    "Built-in".to_owned()
+                    "Missing".to_owned()
                 },
                 Action::ChooseIntroSong,
-                None,
-                false,
-            ),
-            (
-                "Use built-in intro sound",
-                String::new(),
-                Action::ResetIntroSong,
                 None,
                 false,
             ),
@@ -5913,6 +5906,25 @@ impl Launcher {
             self.list_targets.clear();
             self.list_view = None;
         }
+        if crate::platform::intro_track_state() != 2 {
+            // Nothing opens until the intro link is installed: this screen covers everything.
+            let (import, back) = horizon_client::volt_world::install_link_screen(
+                &mut ui,
+                w,
+                h,
+                self.gate_clock.get_or_insert_with(std::time::Instant::now).elapsed().as_secs_f32(),
+                self.catalog.config.launcher_accent,
+            );
+            let note = self.catalog.status.clone();
+            if !note.is_empty() {
+                ui.text(Face::LauncherMedium, 13.0, 16.0, back[1] + back[3] + 22.0, 0xff_c8cbd6, &note);
+            }
+            self.targets.clear();
+            self.list_targets.clear();
+            self.list_view = None;
+            self.targets.push((import, Action::ChooseIntroSong));
+            self.targets.push((back, Action::LeaveLauncher));
+        } else
         if self.launch_anim.is_none()
             && let Some((started, short)) = self.intro.as_mut()
         {
@@ -5920,32 +5932,11 @@ impl Launcher {
             // button in the top-right corner ends it early.
             let first = started.is_none();
             let sound = self.catalog.config.intro_sound;
-            // First start: the intro music is put into the app's private storage first.
-            let mut waiting = false;
-            if first && sound && crate::platform::intro_track_state() < 2 {
-                let begun = *self.music_setup.get_or_insert_with(|| {
-                    crate::platform::prepare_intro_track();
-                    std::time::Instant::now()
-                });
-                let seen = begun.elapsed().as_secs_f32();
-                waiting = crate::platform::intro_track_state() == 1 || seen < 1.6;
-                let progress = if waiting { (seen / 1.6).min(0.95) } else { 1.0 };
-                horizon_client::volt_world::music_setup_screen(
-                    &mut ui,
-                    w,
-                    h,
-                    seen,
-                    progress,
-                    self.catalog.config.launcher_accent,
-                );
-            }
+            let waiting = false;
             if !waiting {
                 let start = *started.get_or_insert_with(std::time::Instant::now);
                 let short = *short;
                 if first && sound {
-                    crate::platform::set_intro_song(
-                        Some(intro_song_path(&self.home)).filter(|p| p.is_file()),
-                    );
                     crate::platform::play_intro_sound(short);
                 }
                 let finished = horizon_client::volt_world::launcher_intro(
@@ -6634,23 +6625,14 @@ impl Launcher {
                 let _ = std::fs::write(self.home.join(BACKGROUND_SETUP_MARKER), b"skipped");
             }
             Some(Action::ChooseIntroSong) => {
-                if let Err(e) = crate::documents::begin_intro_song(intro_song_path(&self.home)) {
+                if let Err(e) = crate::documents::begin_intro_song(intro_link_path(&self.home)) {
                     self.catalog.status = e;
                 }
             }
+            Some(Action::LeaveLauncher) => crate::platform::finish(),
             Some(Action::SkipIntro) => {
                 crate::platform::INTRO_SOUND_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
                 self.intro = None;
-                self.music_setup = None;
-            }
-            Some(Action::ResetIntroSong) => {
-                self.catalog.status = match std::fs::remove_file(intro_song_path(&self.home)) {
-                    Ok(()) => "Built-in intro sound restored.".into(),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                        "The built-in intro sound is already in use.".into()
-                    }
-                    Err(e) => format!("Could not remove the song: {e}"),
-                };
             }
             Some(Action::ChooseWallpaper) => {
                 if let Err(e) = crate::documents::begin_wallpaper(wallpaper_path(&self.home)) {

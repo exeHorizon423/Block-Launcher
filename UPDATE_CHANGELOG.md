@@ -2,6 +2,26 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (m): new cinematic 41-second intro, "Please install Intro Link" screen
+
+### New intro animation (same pixel-art look, new motion)
+- Day to night in one smooth move: a bright day with birds, the sun sinking, birds gliding down to the horizon and vanishing, dusk colours, then a starry night with lantern lights and an aurora.
+- A black hole opens in the middle of the sky (rotating light, orbiting particles, bent-space rings) and grows; the **real BLOCK Launcher app icon** rises out of its centre with a soft glow and zoom.
+- "BLOCK LAUNCHER" zooms in with a subtle glow; then the black hole and logo close, a full-screen glow flash swells and melts away while the real launcher menu shows through (no black frame).
+- The whole intro is exactly 41 seconds (the length of the intro music); big moments are placed on the beat grid (about 118 BPM) and the loud onsets measured in the track.
+- New: `crates/horizon-client/src/app_icon.png` (192x192 downscale of `launcher_icon.png`), `Ui::app_icon`.
+
+### Intro Link gate
+- The MP3 is **no longer inside the app or the repository** (`android/intro-song.mp3` deleted, `include_bytes!` removed).
+- Until an intro link is installed, the launcher shows **PLEASE INSTALL INTRO LINK** with **IMPORT LINK** (opens the Android file picker; the file must decode as MP3, max 40 MB, and is stored in the app's private storage) and **BACK** (closes the launcher). Neither the intro nor the main menu opens before that. After a valid import the intro starts by itself.
+- Menu button renamed "Intro Link"; settings row "Import intro link" (shows Installed/Missing); "Custom intro song" and "Use built-in intro sound" rows and the first-run "DOWNLOADING MUSIC" screen removed.
+- README credit updated (MP3 offered through the GitHub release page, unmodified).
+
+### Limits
+- Android-only code is compiled and tested by the GitHub Actions build; it was not run on a phone by the assistant.
+- The intro/beat sync was designed from measured loudness and beats, not by listening.
+- The git history of this private branch still contains earlier song files: clean it before making the repository public.
+
 ## Update 2026-12-19 (l): first-run music setup in private storage, SKIP button
 
 - **First start:** before the first intro a screen "DOWNLOADING MUSIC - PLEASE WAIT - MP3" shows a progress bar while the intro track is set up. As chosen by the owner, the track stays inside the APK (no download link needed, works offline); this step copies it once into the app's private internal storage (`files/.block-intro-track`: hidden name, no .mp3 extension, in the app's own protected folder, so no file manager or gallery lists it). Later starts skip the screen. If the copy fails, playback uses the copy inside the app; if there is no track, the built-in score plays.

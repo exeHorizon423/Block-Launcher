@@ -90,12 +90,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bundled_track_decodes_to_its_full_length() {
-        let bytes: &[u8] = include_bytes!("android/intro-song.mp3");
-        if bytes.len() < 10_000 {
-            return; // the public placeholder: no bundled track
-        }
-        let pcm = decode_mp3(bytes).expect("the bundled MP3 decodes");
+    fn the_intro_link_decodes_to_its_full_length() {
+        // The MP3 is not part of the repository: point BLOCK_TEST_TRACK at a copy to run this.
+        let Some(path) = std::env::var_os("BLOCK_TEST_TRACK") else {
+            return;
+        };
+        let bytes = std::fs::read(path).expect("read the test track");
+        let pcm = decode_mp3(&bytes).expect("the MP3 decodes");
         assert_eq!(pcm.rate, 44_100);
         assert_eq!(pcm.channels, 2);
         assert!(

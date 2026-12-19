@@ -90,7 +90,7 @@ pub(super) struct Launcher {
     /// clock starts with the first drawn frame, so slow start-up never eats it.
     pub(super) intro: Option<(Option<Instant>, bool)>,
     /// When the one-time "downloading music" screen of the first start began.
-    pub(super) music_setup: Option<Instant>,
+    pub(super) gate_clock: Option<Instant>,
     /// The first-run "custom background?" question has not been answered yet.
     pub(super) bg_setup_pending: bool,
     pub(super) edition_notice_pending: bool,
@@ -294,7 +294,7 @@ impl Launcher {
             pending_play: false,
             launch_anim: None,
             intro: Some((None, false)),
-            music_setup: None,
+            gate_clock: None,
             bg_setup_pending,
             edition_notice_pending,
             parallax: [0.0; 2],

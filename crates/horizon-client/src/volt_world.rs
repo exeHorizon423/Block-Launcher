@@ -771,7 +771,7 @@ pub const MENU: [(Hot, &str); 12] = [
     (Hot::Account, "Accounts"),
     (Hot::Settings, "Settings"),
     (Hot::ImportZip, "Import ZIP"),
-    (Hot::IntroSong, "Intro Song"),
+    (Hot::IntroSong, "Intro Link"),
 ];
 
 /// Darken the part of the picture the menu sits on so text stays readable,
@@ -1063,8 +1063,6 @@ pub fn edition_notice(ui: &mut Ui, w: f32, h: f32, accent: u32) -> [f32; 4] {
 pub const INTRO_SECS: f32 = 41.0;
 /// The film is composed on a 120-second timeline and played faster to fit INTRO_SECS.
 pub const SCENE_LENGTH: f32 = 120.0;
-const SCENE_SECS: f32 = 120.0;
-const SCENE_SPEED: f32 = SCENE_SECS / INTRO_SECS;
 /// Kept for the callers that name the "return" case: it is the same full intro.
 pub const INTRO_RETURN_SECS: f32 = INTRO_SECS;
 /// The launch screen has no minimum time: Play starts the game directly.
@@ -1092,14 +1090,6 @@ const BLOCK_ART: [&str; 14] = [
 ];
 const INTRO_TITLE: &str = "BLOCK LAUNCHER";
 const INTRO_SUB: &str = "MINECRAFT BLOCK EDITION";
-/// Lines shown one after another in act V, 4.4 s of film time each from 84 s.
-const INTRO_FEATURES: [&str; 5] = [
-    "BUILT IN RUST",
-    "NATIVE ARM64 SPEED",
-    "VULKAN AND OPENGL ES",
-    "MAPS  SKINS  CAPES",
-    "MADE FOR EVERY PHONE",
-];
 
 /// Set by the Android player while the bundled intro track is playing, so the
 /// credit line is shown only when there is a track to credit.
@@ -1149,102 +1139,208 @@ fn intro_layout(w: f32, h: f32) -> IntroLayout {
     }
 }
 
-/// Colour at `a` alpha from a `lerp`ed pair.
+/// Blend of two `0xRRGGBB` colours, as `0xRRGGBB` again (so it can go straight into `tint`).
 fn mix(a: u32, b: u32, t: f32) -> u32 {
-    lerp(rgb(a), rgb(b), t.clamp(0.0, 1.0)) & 0x00ff_ffff
+    let v = lerp(rgb(a), rgb(b), t.clamp(0.0, 1.0));
+    (v & 0xff) << 16 | (v >> 8 & 0xff) << 8 | (v >> 16 & 0xff)
 }
 
-/// One frame of the BLOCK Launcher intro at scene time `u` (0..=INTRO_SECS),
-/// a two-minute film in six acts, drawn with rectangles and text only (no
-/// video, no texture, no download):
-/// I   0-16s   night sky, drifting stars, aurora; a spark gathers light
-/// II  15-34s  the cube is built from 196 flying pixels
-/// III 34-56s  it charges (rings, flares) and a lightning strike lights the sky
-/// IV  56-84s  dawn: the title builds, a pixel landscape rises, the sun comes up
-/// V   84-106s feature lines, the title shines
-/// VI  106-120s the finale: rising sparks, and a fade-out when `fade_out`.
-/// The first frame is already opaque (black), so nothing flickers through.
-fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool) {
-    let lay = intro_layout(w, h);
-    let g = if fade_out {
-        1.0 - ease_out(span(u, SCENE_SECS - 4.0, SCENE_SECS))
-    } else {
-        1.0
-    };
-    let al = |v: f32| ((v * g).clamp(0.0, 255.0)) as u32;
-    fill(ui, 0.0, 0.0, w, h, tint(0x000000, al(255.0)));
-    let tau = std::f32::consts::TAU;
-    let dawn = ease_out(span(u, 58.0, 92.0));
-    let sky_in = span(u, 0.0, 3.0);
+/// Time of the music's beats: the track runs at about 118 BPM with its first beat at 0.44 s.
+const BEAT_FIRST: f32 = 0.44;
+const BEAT_LEN: f32 = 0.508;
 
-    // Sky: sixteen bands, night to dawn.
+/// 1.0 on a beat of the music, decaying quickly until the next one.
+fn beat_pulse(t: f32) -> f32 {
+    let since = (t - BEAT_FIRST).rem_euclid(BEAT_LEN);
+    (-since * 7.0).exp()
+}
+
+/// A pixel-art bird: a body and two wings that flap. `size` is the pixel size.
+fn bird(ui: &mut Ui, x: f32, y: f32, size: f32, flap: f32, colour: u32) {
+    let s = size;
+    fill(ui, (x - s).floor(), y.floor(), s * 2.0, s, colour);
+    let up = flap > 0.0;
+    let wy = if up { y - s * 1.5 } else { y + s * 0.8 };
+    fill(ui, (x - s * 3.2).floor(), wy.floor(), s * 2.2, s, colour);
+    fill(ui, (x + s * 1.0).floor(), wy.floor(), s * 2.2, s, colour);
+    fill(
+        ui,
+        (x - s * 1.6).floor(),
+        (y + if up { -s * 0.7 } else { s * 0.4 }).floor(),
+        s,
+        s,
+        colour,
+    );
+    fill(
+        ui,
+        (x + s * 0.6).floor(),
+        (y + if up { -s * 0.7 } else { s * 0.4 }).floor(),
+        s,
+        s,
+        colour,
+    );
+}
+
+/// A filled disc made of horizontal strips (pixel-art friendly).
+fn disc(ui: &mut Ui, cx: f32, cy: f32, r: f32, step: f32, colour: u32) {
+    if r < 1.0 {
+        return;
+    }
+    let mut dy = -r;
+    while dy < r {
+        let mid = dy + step / 2.0;
+        let half = (r * r - mid * mid).max(0.0).sqrt();
+        fill(
+            ui,
+            (cx - half).floor(),
+            (cy + dy).floor(),
+            (half * 2.0).ceil(),
+            step + 0.5,
+            colour,
+        );
+        dy += step;
+    }
+}
+
+/// The BLOCK cube from our pixel art; only used if the real app icon cannot be drawn.
+fn draw_cube(ui: &mut Ui, cx: f32, cy: f32, s: f32, alpha: u32) {
+    let (x0, y0) = (cx - 7.0 * s, cy - 7.0 * s);
+    for (row, line) in BLOCK_ART.iter().enumerate() {
+        for (col, ch) in line.bytes().enumerate() {
+            let base = match ch {
+                b'O' => 0x120a24,
+                b'T' => 0xb48cff,
+                b'L' => 0x6a3fd0,
+                b'R' => 0x3d2390,
+                b'Y' => 0xffd84a,
+                _ => continue,
+            };
+            fill(
+                ui,
+                x0 + col as f32 * s,
+                y0 + row as f32 * s,
+                s + 0.5,
+                s + 0.5,
+                tint(base, alpha),
+            );
+        }
+    }
+}
+
+/// One frame of the BLOCK Launcher intro at `t` seconds (0..=INTRO_SECS = the length of the
+/// music). The same pixel-art world as before (sky, clouds, hills, stars, aurora, the app
+/// icon, the title), now as one continuous film timed to the music's beats:
+/// 0-8 s    a bright day; birds fly across the sky
+/// 8-14 s   the birds sink toward the horizon and vanish; the sun sets, dusk
+/// 12-18 s  dusk fades into night: stars, aurora, lantern lights on the hills
+/// 17-24 s  a black hole opens in the middle (on the beat at 17.95 s): turning light,
+///          particles, space bending the stars
+/// 21-26 s  the real app icon comes out of the hole with a cinematic zoom and a glow
+/// 28-33 s  BLOCK LAUNCHER zooms in with a soft glow; subtitle follows
+/// 33-36 s  the black hole closes
+/// 35.5-41  a glow flash and the whole scene dissolves into the real main menu
+fn intro_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool) {
+    let lay = intro_layout(w, h);
+    let tau = std::f32::consts::TAU;
+    let end_fade = if fade_out {
+        ease_out(span(t, 36.3, 40.2))
+    } else {
+        0.0
+    };
+    let g = 1.0 - end_fade;
+    let al = |v: f32| ((v * g).clamp(0.0, 255.0)) as u32;
+    let beat = beat_pulse(t);
+
+    let to_dusk = span(t, 7.0, 13.5);
+    let to_night = span(t, 12.5, 18.0);
+    let night = to_night;
+    let cx = w / 2.0;
+    let cy = lay.cube_top + 7.0 * lay.px;
+
+    // Sky: sixteen bands blending day -> dusk -> night, never in one jump.
+    let sky_in = span(t, 0.0, 1.2);
     for i in 0..16 {
-        let t = i as f32 / 15.0;
-        let night = mix(0x05060f, 0x1a1238, t);
-        let day = mix(0x2b2f6b, 0xf29a5a, t);
+        let f = i as f32 / 15.0;
+        let day_c = mix(0x3f95e6, 0xc4e6ff, f);
+        let dusk_c = mix(0x2b2f6b, 0xf29a5a, f);
+        let night_c = mix(0x05060f, 0x1a1238, f);
+        let c = mix(mix(day_c, dusk_c, to_dusk), night_c, night);
         fill(
             ui,
             0.0,
             h * i as f32 / 16.0,
             w,
-            h / 16.0 + 1.0,
-            tint(mix(night, day, dawn), al(255.0 * sky_in)),
+            h / 16.0 + if sky_in >= 1.0 { 1.0 } else { 0.0 },
+            tint(c, al(255.0 * sky_in)),
         );
     }
 
-    // Stars: three layers drifting at different speeds, twinkling.
-    let stars_in = span(u, 1.0, 5.0) * (1.0 - dawn * 0.92);
-    for i in 0..110 {
-        let layer = i % 3;
-        let x = (w * noise(i, 0x51) + u * (0.6 + layer as f32 * 0.5)).rem_euclid(w);
-        let y = h * 0.72 * noise(i, 0x52);
-        let twinkle = 0.5 + 0.5 * (u * (1.0 + noise(i, 0x53) * 2.5) + noise(i, 0x54) * tau).sin();
-        let size = if layer == 2 { 3.0 } else { 2.0 };
-        fill(
-            ui,
-            x.floor(),
-            y.floor(),
-            size,
-            size,
-            tint(0xffffff, al(230.0 * twinkle * stars_in)),
-        );
+    // The black hole's strength (0..1) bends the stars around it.
+    let open = ease_out(span(t, 17.0, 24.0));
+    let close = ease_out(span(t, 29.5, 33.5));
+    let hole = open * (1.0 - close);
+    let reach = (w * 0.3).min(cy * 0.88).min(h * 0.3);
+    let hole_r = reach * hole;
+
+    // Stars fade in with the night, twinkling on the beat; the hole pulls them inward.
+    let stars_in = span(t, 13.0, 18.0);
+    if stars_in > 0.0 {
+        for i in 0..110 {
+            let layer = i % 3;
+            let (mut x, mut y) = (
+                (w * noise(i, 0x51) + t * (0.6 + layer as f32 * 0.5)).rem_euclid(w),
+                h * 0.72 * noise(i, 0x52),
+            );
+            let (dx, dy) = (x - cx, y - cy);
+            let dist = (dx * dx + dy * dy).sqrt().max(1.0);
+            let range = reach * 2.4;
+            if hole > 0.0 && dist < range {
+                let pull = hole * 0.45 * (1.0 - dist / range).powi(2);
+                let swirl = hole * 0.5 * (1.0 - dist / range);
+                let (s, c) = swirl.sin_cos();
+                let (nx, ny) = (dx * c - dy * s, dx * s + dy * c);
+                x = cx + nx * (1.0 - pull);
+                y = cy + ny * (1.0 - pull);
+            }
+            let twinkle =
+                0.5 + 0.5 * (t * (1.0 + noise(i, 0x53) * 2.5) + noise(i, 0x54) * tau).sin();
+            let size = if layer == 2 { 3.0 } else { 2.0 };
+            fill(
+                ui,
+                x.floor(),
+                y.floor(),
+                size,
+                size,
+                tint(0xffffff, al((190.0 * twinkle + 50.0 * beat) * stars_in)),
+            );
+        }
     }
 
-    // Aurora: two slow ribbons of light over the night sky.
-    let aurora = span(u, 4.0, 16.0) * (1.0 - span(u, 58.0, 80.0));
+    // Aurora over the night sky.
+    let aurora = span(t, 15.0, 21.0) * (1.0 - span(t, 33.0, 37.0));
     if aurora > 0.0 {
-        let cw = w / 40.0;
+        let cw = w / 32.0;
         for k in 0..2 {
             let col = if k == 0 { accent } else { 0x35d6c0 };
-            for c in 0..40 {
+            for c in 0..32 {
                 let cf = c as f32;
-                let yc = h * (0.20 + 0.08 * k as f32)
-                    + 18.0 * (u * 0.35 + cf * 0.35 + k as f32 * 2.0).sin();
-                let hh = 46.0 + 22.0 * (u * 0.5 + cf * 0.5 + k as f32).sin();
-                let a = 24.0 * aurora * (0.5 + 0.5 * (cf * 0.22 + u * 0.4).sin());
+                let yc = h * (0.18 + 0.08 * k as f32)
+                    + 16.0 * (t * 0.7 + cf * 0.35 + k as f32 * 2.0).sin();
+                let hh = 40.0 + 18.0 * (t * 0.9 + cf * 0.5 + k as f32).sin();
+                let a = 22.0 * aurora * (0.5 + 0.5 * (cf * 0.22 + t * 0.8).sin());
                 fill(ui, cf * cw, yc - hh / 2.0, cw + 1.0, hh, tint(col, al(a)));
             }
         }
     }
 
-    // Shake after the lightning strike.
-    let shake_t = u - 52.0;
-    let (dx, dy) = if (0.0..1.6).contains(&shake_t) {
-        let amp = 4.0 * (1.0 - shake_t / 1.6).powi(2);
-        (amp * (u * 61.0).sin(), amp * (u * 53.0).cos())
-    } else {
-        (0.0, 0.0)
-    };
-    let cx = w / 2.0 + dx;
-    let bob = if u > 56.0 { 3.0 * (u * 0.9).sin() } else { 0.0 };
-    let cube_cy = lay.cube_top + 7.0 * lay.px + dy + bob;
-
-    // The sun comes up behind the hills, with clouds drifting by.
-    let sun = ease_out(span(u, 62.0, 96.0));
-    if sun > 0.0 {
-        let (sx, sy) = (w * 0.74, h * 0.86 - sun * h * 0.56);
+    // The sun sinks to the horizon and its light fades with the dusk.
+    let sun_t = span(t, 2.0, 14.5);
+    let sun_a = 1.0 - span(t, 12.0, 15.5);
+    if sun_a > 0.0 {
+        let (sx, sy) = (w * 0.74, h * 0.26 + sun_t * h * 0.52);
+        let warm = mix(0xfff6c8, 0xff8a3a, to_dusk);
         for k in 0..4 {
-            let r = 22.0 + k as f32 * 18.0;
+            let r = 22.0 + k as f32 * 18.0 + 5.0 * beat * (1.0 - to_dusk);
             notched(
                 ui,
                 sx - r,
@@ -1252,7 +1348,7 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool)
                 r * 2.0,
                 r * 2.0,
                 6.0,
-                tint(0xffd27a, al((70.0 - k as f32 * 15.0) * sun)),
+                tint(warm, al((64.0 - k as f32 * 13.0) * sun_a)),
             );
         }
         fill(
@@ -1261,362 +1357,308 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool)
             sy - 14.0,
             28.0,
             28.0,
-            tint(0xfff2b0, al(255.0 * sun)),
+            tint(mix(0xfffbe0, 0xffd27a, to_dusk), al(255.0 * sun_a)),
         );
     }
-    let clouds = span(u, 60.0, 75.0) * (1.0 - span(u, 108.0, 116.0));
-    if clouds > 0.0 {
-        for i in 0..6 {
-            let x = (w * noise(i, 0x71) + u * (6.0 + noise(i, 0x72) * 8.0)).rem_euclid(w + 120.0)
-                - 60.0;
-            let y = h * (0.10 + 0.22 * noise(i, 0x73));
-            let c = tint(0xffffff, al(46.0 * clouds * dawn.max(0.25)));
-            fill(ui, x, y, 54.0, 10.0, c);
-            fill(ui, x + 10.0, y - 8.0, 30.0, 10.0, c);
-            fill(ui, x + 22.0, y + 10.0, 30.0, 6.0, c);
+
+    // Clouds drift; they redden at dusk and darken into the night.
+    let clouds = 1.0 - span(t, 14.0, 19.0) * 0.6;
+    for i in 0..6 {
+        let x =
+            (w * noise(i, 0x71) + t * (6.0 + noise(i, 0x72) * 8.0)).rem_euclid(w + 120.0) - 60.0;
+        let y = h * (0.10 + 0.22 * noise(i, 0x73));
+        let tone = mix(mix(0xffffff, 0xffc9a0, to_dusk), 0x3a3f6a, night);
+        let c = tint(tone, al(120.0 * clouds * (1.0 - night * 0.6)));
+        fill(ui, x, y, 54.0, 10.0, c);
+        fill(ui, x + 10.0, y - 8.0, 30.0, 10.0, c);
+        fill(ui, x + 22.0, y + 10.0, 30.0, 6.0, c);
+    }
+
+    // Birds: they fly across in a loose flock, then sink toward the horizon and vanish.
+    let leave = span(t, 8.0, 13.5);
+    if leave < 1.0 {
+        let horizon = h * 0.76;
+        let size = (w / 220.0).clamp(2.0, 5.0);
+        for i in 0..7 {
+            let lane = h * (0.16 + 0.05 * (i % 4) as f32) + 14.0 * noise(i, 0x41);
+            let speed = 24.0 + 10.0 * noise(i, 0x42);
+            let x = (w * 0.1 * i as f32 + t * speed).rem_euclid(w + 80.0) - 40.0;
+            let wave = 10.0 * (t * 0.9 + i as f32).sin();
+            let sink = ease_out(leave);
+            let y = lane + wave + (horizon - lane - wave) * sink;
+            let flap = (t * 9.0 + i as f32 * 1.7).sin();
+            let scale = 1.0 - 0.55 * sink;
+            let a = (1.0 - span(leave, 0.55, 1.0)) * span(t, 0.4, 1.4);
+            let colour = tint(mix(0x1d2740, 0x2a2430, to_dusk), al(235.0 * a));
+            bird(ui, x, y, size * scale, flap, colour);
         }
     }
 
-    // A pixel landscape rises from below in three layers.
-    let rise = 1.0 - ease_out(span(u, 56.0, 72.0));
-    if rise < 1.0 {
+    // The pixel landscape: day colours, then dusk, then night.
+    {
         let cols = 60;
         let cw = w / cols as f32;
         for layer in 0..3 {
-            let (night, day) = [
+            let (night_c, day_c) = [
                 (0x141a3c, 0x6d86b8),
                 (0x0f1630, 0x3f8f5a),
                 (0x0b0f22, 0x2f6f3c),
             ][layer];
-            let colour = mix(night, day, dawn);
+            let dusk_c = mix(day_c, 0x6b3d52, 0.65);
+            let colour = mix(mix(day_c, dusk_c, to_dusk), night_c, night);
             for c in 0..cols {
                 let cf = c as f32;
                 let l = layer as f32;
                 let bump =
                     0.5 + 0.25 * (cf * 0.31 + l * 1.7).sin() + 0.25 * (cf * 0.77 + l * 3.1).sin();
-                let top = h - h * (0.07 + 0.05 * (2.0 - l)) - h * 0.06 * bump + rise * h * 0.4;
+                let top = h - h * (0.07 + 0.05 * (2.0 - l)) - h * 0.06 * bump;
                 let top = (top / 6.0).floor() * 6.0;
                 fill(
                     ui,
                     cf * cw,
                     top,
-                    cw + 1.0,
+                    cw + if sky_in >= 1.0 { 1.0 } else { 0.0 },
                     h - top + 1.0,
-                    tint(colour, al(255.0)),
+                    tint(colour, al(255.0 * sky_in)),
+                );
+            }
+        }
+        // Pixel-art lighting: lantern lights come on along the hills with the night.
+        let lights = span(t, 14.5, 19.0);
+        if lights > 0.0 {
+            for i in 0..9 {
+                let x = (w * (0.06 + 0.105 * i as f32)).floor();
+                let y = (h * (0.84 + 0.06 * noise(i, 0x44))).floor();
+                let flicker = 0.75 + 0.25 * (t * (3.0 + noise(i, 0x45) * 3.0) + i as f32).sin();
+                notched(
+                    ui,
+                    x - 8.0,
+                    y - 8.0,
+                    16.0,
+                    16.0,
+                    4.0,
+                    tint(0xffb04a, al(38.0 * lights * flicker)),
+                );
+                fill(
+                    ui,
+                    x - 1.5,
+                    y - 1.5,
+                    3.0,
+                    3.0,
+                    tint(0xffe8a8, al(240.0 * lights * flicker)),
                 );
             }
         }
     }
 
-    // Act I: a spark gathers light from the whole sky.
-    let gather = span(u, 8.0, 16.0);
-    if gather > 0.0 {
-        let size = 2.0 + 10.0 * gather * gather * (1.0 - span(u, 16.0, 17.0));
-        fill(
-            ui,
-            cx - size / 2.0,
-            cube_cy - size / 2.0,
-            size,
-            size,
-            tint(0xffffff, al(255.0 * (1.0 - span(u, 16.0, 17.0)))),
-        );
-    }
-    for i in 0..48 {
-        let t = span(u, 8.0 + noise(i, 0x33) * 4.0, 16.5);
-        if t <= 0.0 || t >= 1.0 {
-            continue;
+    // Black hole: space distortion rings, the dark core, a turning disc of light and particles.
+    if hole_r > 2.0 {
+        let spin = t * 1.6;
+        // Bent-space rings that sink into the hole.
+        for k in 0..6 {
+            let phase = (t * 0.55 + k as f32 / 6.0).fract();
+            let r = hole_r * (2.2 - 1.4 * phase);
+            let a = 46.0 * hole * (1.0 - phase) * (0.6 + 0.4 * beat);
+            let c = tint(mix(accent, 0xffffff, 0.3), al(a));
+            fill(ui, cx - r, cy - r * 0.55, r * 2.0, 2.0, c);
+            fill(ui, cx - r, cy + r * 0.55, r * 2.0, 2.0, c);
+            fill(ui, cx - r, cy - r * 0.55, 2.0, r * 1.1, c);
+            fill(ui, cx + r - 2.0, cy - r * 0.55, 2.0, r * 1.1, c);
         }
-        let e = t * t;
-        let (sx, sy) = (w * noise(i, 0x11), h * 0.7 * noise(i, 0x22));
-        let colour = mix(accent, 0xffffff, noise(i, 0x19) * 0.6);
-        fill(
-            ui,
-            (sx + (cx - sx) * e).floor(),
-            (sy + (cube_cy - sy) * e).floor(),
-            3.0,
-            3.0,
-            tint(colour, al(210.0 * (t * std::f32::consts::PI).sin())),
-        );
-    }
-
-    // Glow behind the cube grows with its charge.
-    let appear = span(u, 12.0, 34.0);
-    let charge = span(u, 34.0, 52.0);
-    let pulse = (u * 2.6).sin() * 0.5 + 0.5;
-    if appear > 0.0 {
+        // Soft halo.
         for k in 0..5 {
-            let r = 50.0 + k as f32 * 26.0 + 8.0 * pulse + 30.0 * charge;
+            let r = hole_r * (1.5 + k as f32 * 0.35);
             notched(
                 ui,
-                cx - r * 1.5,
-                cube_cy - r * 0.75,
-                r * 3.0,
-                r * 1.5,
+                cx - r,
+                cy - r * 0.7,
+                r * 2.0,
+                r * 1.4,
                 8.0,
+                tint(accent, al((20.0 - k as f32 * 3.4) * hole)),
+            );
+        }
+        // Light turning around the hole: particles on spiralling orbits.
+        for i in 0..96 {
+            let orbit = 1.12 + 0.75 * noise(i, 0x21);
+            let speed = 1.0 / orbit.powf(1.4);
+            let ang = noise(i, 0x22) * tau + spin * speed * 2.2;
+            let r = hole_r * orbit * (1.0 - 0.2 * ((t * 0.5 + noise(i, 0x23)).fract()));
+            let (px, py) = (cx + ang.cos() * r, cy + ang.sin() * r * 0.5);
+            let heat = 1.0 - (orbit - 1.12) / 0.75;
+            let c = mix(
+                mix(accent, 0xffd27a, heat),
+                0xffffff,
+                heat * heat * 0.8 + 0.2 * beat,
+            );
+            let size = if i % 4 == 0 { 3.0 } else { 2.0 };
+            let behind = ang.sin() < 0.0 && r < hole_r * 1.15;
+            if !behind {
+                fill(
+                    ui,
+                    px.floor(),
+                    py.floor(),
+                    size,
+                    size,
+                    tint(c, al(230.0 * hole)),
+                );
+            }
+        }
+        // The dark core with a bright rim.
+        disc(
+            ui,
+            cx,
+            cy,
+            hole_r * 1.06,
+            4.0,
+            tint(mix(accent, 0xffffff, 0.5), al(200.0 * hole)),
+        );
+        disc(ui, cx, cy, hole_r, 4.0, tint(0x000000, al(255.0)));
+        // Photon ring on the beat.
+        let ring = hole_r * (1.08 + 0.05 * beat);
+        for q in 0..24 {
+            let ang = q as f32 / 24.0 * tau + spin * 0.4;
+            fill(
+                ui,
+                (cx + ang.cos() * ring).floor(),
+                (cy + ang.sin() * ring).floor(),
+                3.0,
+                3.0,
                 tint(
-                    accent,
-                    al((15.0 - k as f32 * 2.6) * (appear + charge * 1.4)),
+                    0xffffff,
+                    al(170.0 * hole * (0.5 + 0.5 * (ang * 2.0 + spin).sin())),
                 ),
             );
         }
     }
 
-    // Act II and onwards: the cube, built from 196 pixels that fly in.
-    let strike = u - 52.0;
-    let bolt_mix = if strike >= 0.0 {
-        (1.0 - span(u, 52.0, 57.0)).max(charge * pulse * 0.7)
-    } else {
-        charge * pulse * 0.7
-    };
-    let breathe = 1.0 + 0.015 * (u * 1.7).sin() * span(u, 32.0, 36.0);
-    let s = lay.px * breathe;
-    let (x0, y0) = (cx - 7.0 * s, cube_cy - 7.0 * s);
-    for (row, line) in BLOCK_ART.iter().enumerate() {
-        for (col, ch) in line.bytes().enumerate() {
-            let k = (row * 14 + col) as i32;
-            let begin = 15.0 + noise(k, 0x61) * 13.0;
-            let t = span(u, begin, begin + 3.0);
-            if t <= 0.0 {
-                continue;
+    // The real app icon comes out of the hole: it grows, overshoots a little, settles, glows.
+    let out = span(t, 21.0, 26.5);
+    if out > 0.0 {
+        let grow = ease_out(span(t, 21.0, 25.0));
+        let settle = ease_out(span(t, 24.6, 26.5));
+        let scale = (0.05 + 0.95 * grow) * (1.0 + 0.16 * (1.0 - settle) * grow);
+        let size = 14.0 * lay.px * scale;
+        let a = span(t, 21.0, 22.8);
+        let glow = (0.5 + 0.5 * beat) * span(t, 23.0, 25.0);
+        if glow > 0.0 {
+            for k in 0..5 {
+                let r = size * (0.62 + k as f32 * 0.12);
+                notched(
+                    ui,
+                    cx - r,
+                    cy - r,
+                    r * 2.0,
+                    r * 2.0,
+                    10.0,
+                    tint(
+                        mix(accent, 0xffffff, 0.25),
+                        al((26.0 - k as f32 * 4.5) * glow),
+                    ),
+                );
             }
-            let e = ease_out(t);
-            let (tx, ty) = (x0 + col as f32 * s, y0 + row as f32 * s);
-            let (ox, oy) = (
-                cx + (noise(k, 0x62) - 0.5) * w * 1.4,
-                cube_cy + (noise(k, 0x63) - 0.5) * h * 1.2,
-            );
-            let landed = span(u, begin + 3.0, begin + 3.6);
-            let base = match ch {
-                b'O' => 0x120a24,
-                b'T' => 0xb48cff,
-                b'L' => 0x6a3fd0,
-                b'R' => 0x3d2390,
-                b'Y' => mix(0xffd84a, 0xffffff, bolt_mix),
-                _ => continue,
-            };
-            let spark = if t >= 1.0 { 0.8 * (1.0 - landed) } else { 0.0 };
-            fill(
+        }
+        if !ui.app_icon(cx - size / 2.0, cy - size / 2.0, size, size, al(255.0 * a)) {
+            draw_cube(ui, cx, cy, lay.px * scale, al(255.0 * a));
+        }
+    }
+
+    // BLOCK LAUNCHER zooms in with a soft glow; the subtitle follows.
+    let title_in = ease_out(span(t, 28.1, 31.2));
+    if title_in > 0.0 {
+        let p = lay.title_p * (0.55 + 0.45 * title_in);
+        let tw = block_width(INTRO_TITLE, p);
+        let tx = (w - tw) / 2.0;
+        let ty = lay.title_y + (7.0 * lay.title_p - 7.0 * p) / 2.0;
+        let a = span(t, 28.1, 29.4);
+        let glow = 0.55 + 0.45 * beat;
+        for (ox, oy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+            block_text(
                 ui,
-                ox + (tx - ox) * e,
-                oy + (ty - oy) * e,
-                s + 0.5,
-                s + 0.5,
-                tint(mix(base, 0xffffff, spark), al(255.0 * (t * 3.0).min(1.0))),
+                INTRO_TITLE,
+                tx + ox * p * 0.8,
+                ty + oy * p * 0.8,
+                p,
+                tint(accent, al(60.0 * a * glow)),
             );
         }
-    }
-
-    // Act III: rings leave the charging cube, flare beams cross it.
-    for r in 0..6 {
-        let t = span(u, 36.0 + r as f32 * 2.6, 36.0 + r as f32 * 2.6 + 2.8);
-        if t > 0.0 && t < 1.0 && u < 52.0 {
-            let half = 14.0 * lay.px * (0.5 + t);
-            let a = al(70.0 * (1.0 - t));
-            let c = tint(accent, a);
-            fill(ui, cx - half, cube_cy - half, half * 2.0, 2.0, c);
-            fill(ui, cx - half, cube_cy + half, half * 2.0, 2.0, c);
-            fill(ui, cx - half, cube_cy - half, 2.0, half * 2.0, c);
-            fill(ui, cx + half, cube_cy - half, 2.0, half * 2.0 + 2.0, c);
-        }
-    }
-    let flare = span(u, 44.0, 52.0) * (1.0 - span(u, 55.0, 60.0));
-    if flare > 0.0 {
-        fill(
-            ui,
-            cx - w * 0.45 * flare,
-            cube_cy - 1.0,
-            w * 0.9 * flare,
-            2.0,
-            tint(0xffffff, al(110.0 * flare)),
-        );
-        fill(
-            ui,
-            cx - 1.0,
-            cube_cy - h * 0.3 * flare,
-            2.0,
-            h * 0.6 * flare,
-            tint(0xffffff, al(90.0 * flare)),
-        );
-    }
-    // The strike: shockwaves, a burst of sparks and a flash of the whole sky.
-    if strike >= 0.0 {
-        for r in 0..2 {
-            let t = span(u, 52.0 + r as f32 * 0.4, 54.8 + r as f32 * 0.4);
-            if t > 0.0 && t < 1.0 {
-                let half = w * 0.7 * ease_out(t) + 10.0;
-                let c = tint(0xffffff, al(150.0 * (1.0 - t)));
-                fill(ui, cx - half, cube_cy - half * 0.6, half * 2.0, 4.0, c);
-                fill(ui, cx - half, cube_cy + half * 0.6, half * 2.0, 4.0, c);
-                fill(ui, cx - half, cube_cy - half * 0.6, 4.0, half * 1.2, c);
-                fill(
-                    ui,
-                    cx + half,
-                    cube_cy - half * 0.6,
-                    4.0,
-                    half * 1.2 + 4.0,
-                    c,
-                );
-            }
-        }
-        let burst = span(u, 52.0, 58.0);
-        if burst < 1.0 {
-            for i in 0..70 {
-                let ang = noise(i, 0x81) * tau;
-                let speed = 80.0 + 240.0 * noise(i, 0x82);
-                let tt = burst * 6.0;
-                let colour = [accent, 0xffd84a, 0xffffff][(i % 3) as usize];
-                fill(
-                    ui,
-                    cx + ang.cos() * speed * ease_out(burst),
-                    cube_cy + ang.sin() * speed * ease_out(burst) + 40.0 * tt * tt,
-                    3.0,
-                    3.0,
-                    tint(colour, al(230.0 * (1.0 - burst))),
-                );
-            }
-        }
-        let flash = (1.0 - span(u, 52.0, 53.8)).powi(2);
-        if flash > 0.0 {
-            fill(ui, 0.0, 0.0, w, h, tint(0xffffff, al(235.0 * flash)));
-        }
-    }
-
-    // Act IV: the title builds letter by letter, a light sweeps it often.
-    let p = lay.title_p;
-    let adv = 6.0 * p;
-    let tw = block_width(INTRO_TITLE, p);
-    let tx = (w - tw) / 2.0 + dx;
-    for (i, ch) in INTRO_TITLE.chars().enumerate() {
-        let start = 56.5 + i as f32 * 0.12;
-        let t = ease_out(span(u, start, start + 0.8));
-        if t <= 0.0 || ch == ' ' {
-            continue;
-        }
-        let x = tx + i as f32 * adv;
-        let y = lay.title_y + dy + (1.0 - t) * 16.0;
-        let c = ch.to_string();
         block_text(
             ui,
-            &c,
-            x + p * 0.5,
-            y + p * 0.5,
+            INTRO_TITLE,
+            tx + p * 0.5,
+            ty + p * 0.5,
             p,
-            tint(accent, al(210.0 * t)),
+            tint(accent, al(150.0 * a)),
         );
-        block_text(ui, &c, x, y, p, tint(0xffffff, al(255.0 * t)));
-    }
-    for start in [66.0, 78.0, 90.0, 102.0] {
-        let sweep = span(u, start, start + 1.4);
+        block_text(ui, INTRO_TITLE, tx, ty, p, tint(0xffffff, al(255.0 * a)));
+        let sweep = span(t, 33.2, 34.6);
         if sweep > 0.0 && sweep < 1.0 {
             let x = tx - 20.0 + (tw + 40.0) * sweep;
-            let (a, b) = (x.max(tx), (x + 16.0).min(tx + tw));
-            if b > a {
+            let (lo, hi) = (x.max(tx), (x + 16.0).min(tx + tw));
+            if hi > lo {
                 fill(
                     ui,
-                    a,
-                    lay.title_y + dy,
-                    b - a,
+                    lo,
+                    ty,
+                    hi - lo,
                     7.0 * p,
                     tint(0xffffff, al(90.0 * (sweep * std::f32::consts::PI).sin())),
                 );
             }
         }
-    }
-    let line = ease_out(span(u, 64.0, 67.0));
-    if line > 0.0 {
-        let lw = tw * line;
+        let line = ease_out(span(t, 30.0, 32.0));
         fill(
             ui,
-            cx - lw / 2.0,
-            lay.title_y + 7.0 * p + 7.0 + dy,
-            lw,
+            cx - tw * line / 2.0,
+            ty + 7.0 * p + 7.0,
+            tw * line,
             2.0,
-            tint(accent, al(230.0)),
+            tint(accent, al(230.0 * a)),
         );
     }
-    let sub = span(u, 67.0, 70.0);
+    let sub = span(t, 31.2, 33.0);
     if sub > 0.0 {
-        let sx = (w - block_width(INTRO_SUB, lay.sub_p)) / 2.0 + dx;
+        let sx = (w - block_width(INTRO_SUB, lay.sub_p)) / 2.0;
         block_text(
             ui,
             INTRO_SUB,
             sx,
-            lay.sub_y + dy + (1.0 - sub) * 8.0,
+            lay.sub_y + (1.0 - sub) * 8.0,
             lay.sub_p,
             tint(mix(accent, 0xffffff, 0.55), al(255.0 * sub)),
         );
     }
 
-    // Act V: feature lines, one after another.
-    for (k, text) in INTRO_FEATURES.iter().enumerate() {
-        let local = u - (84.0 + k as f32 * 4.4);
-        if !(0.0..4.4).contains(&local) {
-            continue;
-        }
-        let env = span(local, 0.0, 0.6) * (1.0 - span(local, 3.8, 4.4));
-        let fx = (w - block_width(text, lay.sub_p)) / 2.0;
-        block_text(
-            ui,
-            text,
-            fx,
-            lay.feature_y + (1.0 - span(local, 0.0, 0.6)) * 6.0,
-            lay.sub_p,
-            tint(0xffffff, al(255.0 * env)),
-        );
-        let bw = block_width(text, lay.sub_p) * env;
-        fill(
-            ui,
-            cx - bw / 2.0,
-            lay.feature_y + 7.0 * lay.sub_p + 5.0,
-            bw,
-            1.5,
-            tint(accent, al(200.0 * env)),
-        );
-    }
-
-    // Act VI: a soft flash, then sparks rise through the finale.
-    let soft = 1.0 - span(u, 106.0, 107.6);
-    if u >= 106.0 && soft > 0.0 {
-        fill(ui, 0.0, 0.0, w, h, tint(0xffffff, al(90.0 * soft * soft)));
-    }
-    let fin = span(u, 106.0, 108.0);
-    if fin > 0.0 {
-        for i in 0..50 {
-            let t = ((u - 106.0) * (0.05 + 0.04 * noise(i, 0x91)) + noise(i, 0x92)).fract();
-            let x = w * noise(i, 0x93) + 12.0 * (u * 0.8 + i as f32).sin();
-            let colour = [0xffd84a, 0xffffff, accent][(i % 3) as usize];
-            fill(
-                ui,
-                x.floor(),
-                (h * (1.0 - t)).floor(),
-                3.0,
-                3.0,
-                tint(colour, al(200.0 * fin * (t * std::f32::consts::PI).sin())),
-            );
-        }
-    }
-    // Cinematic bars slide in at the start and a credit line closes the film.
-    let bar = h * 0.07 * (1.0 - ease_out(span(u, 0.0, 6.0)) * 0.35) * (1.0 - span(u, 100.0, 108.0));
+    // Cinematic bars slide in and are gone before the end.
+    let bar = h * 0.06 * (1.0 - span(t, 33.0, 36.0));
     if bar > 0.5 {
         fill(ui, 0.0, 0.0, w, bar, tint(0x000000, al(255.0)));
         fill(ui, 0.0, h - bar, w, bar, tint(0x000000, al(255.0)));
     }
-    let credit = span(u, 84.0, 88.0) * (1.0 - span(u, 112.0, 117.0));
-    if credit > 0.0 && SONG_PLAYING.load(std::sync::atomic::Ordering::Relaxed) {
-        let line = "MUSIC  NO BATIDAO - ZXKAI  VIA MG PLAYS";
-        let mut p = (lay.sub_p * 0.5).max(1.0);
-        while p > 1.0 && block_width(line, p) > w * 0.92 {
-            p -= 0.5;
+
+    // The glow flash of the main menu's entrance: it swells on the beat at 36 s, then melts
+    // away while the scene dissolves, so the menu appears inside the glow. Never black.
+    if fade_out {
+        let swell = ease_out(span(t, 34.8, 36.3));
+        let melt = 1.0 - ease_out(span(t, 36.3, 40.8));
+        let flash = swell * melt;
+        if flash > 0.0 {
+            for k in 0..3 {
+                let r = w.max(h) * (0.18 + 0.22 * k as f32) * (0.6 + 0.4 * swell);
+                disc(
+                    ui,
+                    cx,
+                    cy,
+                    r,
+                    8.0,
+                    tint(
+                        mix(0xfff1c2, accent, k as f32 * 0.25),
+                        (60.0 * flash) as u32,
+                    ),
+                );
+            }
+            fill(ui, 0.0, 0.0, w, h, tint(0xfff4d6, (150.0 * flash) as u32));
         }
-        let cxw = (w - block_width(line, p)) / 2.0;
-        block_text(
-            ui,
-            line,
-            cxw,
-            h - bar - 12.0 * p - 6.0,
-            p,
-            tint(0xffffff, al(190.0 * credit)),
-        );
     }
     let _ = lay.below;
 }
@@ -1626,18 +1668,25 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool)
 /// (`short` is kept for the callers; the return trip plays the full intro too.)
 pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, accent: u32) -> bool {
     let total = if short { INTRO_RETURN_SECS } else { INTRO_SECS };
-    intro_scene(ui, w, h, elapsed.min(total) * SCENE_SPEED, accent, true);
+    intro_scene(ui, w, h, elapsed.min(total), accent, true);
     elapsed >= total
 }
 
-/// The one-time screen shown on the first start while the intro music is prepared.
-pub fn music_setup_screen(ui: &mut Ui, w: f32, h: f32, elapsed: f32, progress: f32, accent: u32) {
+/// The screen shown until the intro link (the MP3) is installed. Returns the tap
+/// rectangles of the "IMPORT LINK" and "BACK" buttons, in that order.
+pub fn install_link_screen(
+    ui: &mut Ui,
+    w: f32,
+    h: f32,
+    t: f32,
+    accent: u32,
+) -> ([f32; 4], [f32; 4]) {
     fill(ui, 0.0, 0.0, w, h, rgb(0x08090d));
     let u = (w / 320.0).clamp(1.0, 3.0).floor().max(1.0);
-    let title = "DOWNLOADING MUSIC";
-    let sub = "PLEASE WAIT - MP3";
     let p = (u * 2.0).max(2.0);
-    let ty = h * 0.40;
+    let ty = h * 0.22;
+    let title = "PLEASE INSTALL";
+    let title2 = "INTRO LINK";
     block_text(
         ui,
         title,
@@ -1646,28 +1695,50 @@ pub fn music_setup_screen(ui: &mut Ui, w: f32, h: f32, elapsed: f32, progress: f
         p,
         rgb(0xffffff),
     );
-    let p2 = u.max(1.0);
     block_text(
         ui,
-        sub,
-        (w - block_width(sub, p2)) / 2.0,
-        ty + 12.0 * p + 6.0,
-        p2,
-        tint(0xb8bcc8, 220),
-    );
-    let bw = (w * 0.5).min(420.0);
-    let bx = (w - bw) / 2.0;
-    let by = ty + 12.0 * p + 12.0 * p2 + 24.0;
-    fill(ui, bx, by, bw, 8.0, rgb(0x2a2d38));
-    fill(
-        ui,
-        bx,
-        by,
-        bw * progress.clamp(0.0, 1.0),
-        8.0,
+        title2,
+        (w - block_width(title2, p)) / 2.0,
+        ty + 9.0 * p,
+        p,
         tint(accent, 255),
     );
-    let _ = elapsed;
+    let bw = (w * 0.6).min(380.0).max(180.0);
+    let bh = (h * 0.11).clamp(40.0, 56.0);
+    let bx = (w - bw) / 2.0;
+    let import = [bx, ty + 22.0 * p, bw, bh];
+    let back = [bx, import[1] + bh + 14.0, bw, bh];
+    let pulse = 0.5 + 0.5 * (t * 2.4).sin();
+    let q = u.max(1.0) * 1.5;
+    for (rect, label, primary) in [(import, "IMPORT LINK", true), (back, "BACK", false)] {
+        let edge = if primary {
+            tint(accent, 255)
+        } else {
+            rgb(0x4a4e5c)
+        };
+        fill(ui, rect[0], rect[1], rect[2], rect[3], edge);
+        fill(
+            ui,
+            rect[0] + 2.0,
+            rect[1] + 2.0,
+            rect[2] - 4.0,
+            rect[3] - 4.0,
+            if primary {
+                tint(accent, (70.0 + 40.0 * pulse) as u32)
+            } else {
+                rgb(0x15171f)
+            },
+        );
+        block_text(
+            ui,
+            label,
+            rect[0] + (rect[2] - block_width(label, q)) / 2.0,
+            rect[1] + (rect[3] - 7.0 * q) / 2.0,
+            q,
+            rgb(0xffffff),
+        );
+    }
+    (import, back)
 }
 
 /// How far the launch has come, 0..=1. It follows the clock up to the
@@ -1691,7 +1762,7 @@ pub fn launch_overlay(
     accent: u32,
 ) {
     // Pressing Play starts the game directly: a still title frame and the bar, no intro.
-    intro_scene(ui, w, h, 80.0, accent, false);
+    intro_scene(ui, w, h, 32.0, accent, false);
     // The bar sits at the bottom, over a dark strip so it reads on the landscape.
     let below = h - 66.0;
     let fade = span(elapsed, 1.0, 3.0);
@@ -1890,6 +1961,97 @@ mod tests {
         assert!(worst < 30_000, "{worst} vertices in one intro frame");
     }
 
+    /// Writes a contact sheet of intro frames (rectangles only; the app icon shows as a
+    /// plain square) to the file named by BLOCK_INTRO_PREVIEW. Run with --ignored.
+    #[test]
+    #[ignore]
+    fn write_intro_preview_frames() {
+        let Ok(path) = std::env::var("BLOCK_INTRO_PREVIEW") else {
+            return;
+        };
+        let times = [
+            1.0f32, 5.0, 9.0, 11.5, 14.0, 17.0, 19.5, 22.0, 24.0, 26.5, 29.5, 32.0, 34.5, 36.0,
+            37.5, 39.5,
+        ];
+        let (sw, sh) = (480usize, 216usize);
+        let atlas = HudAtlas::build(std::path::Path::new("/nonexistent/volt-test")).unwrap();
+        let mut sheet = vec![0u8; sw * 4 * sh * 4 * 3];
+        for (n, &t) in times.iter().enumerate() {
+            let mut batch = HudBatch::new([1600, 720]);
+            let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
+            let (w, h) = (ui.w, ui.h);
+            intro_scene(&mut ui, w, h, t, GOLD, true);
+            let verts = ui.batch_mut().vertices.clone();
+            let ext_w = verts.iter().map(|v| v.pos[0]).fold(1.0f32, f32::max);
+            let ext_h = verts.iter().map(|v| v.pos[1]).fold(1.0f32, f32::max);
+            let mut tile = vec![[24.0f32, 24.0, 24.0]; sw * sh];
+            for quad in verts.chunks(6) {
+                if quad.len() < 6 {
+                    continue;
+                }
+                let xs = quad.iter().map(|v| v.pos[0]);
+                let ys = quad.iter().map(|v| v.pos[1]);
+                let (x0, x1) = (
+                    xs.clone().fold(f32::MAX, f32::min),
+                    xs.fold(f32::MIN, f32::max),
+                );
+                let (y0, y1) = (
+                    ys.clone().fold(f32::MAX, f32::min),
+                    ys.fold(f32::MIN, f32::max),
+                );
+                let c = quad[0].color;
+                let (r, g, b, a) = (
+                    (c & 0xff) as f32,
+                    (c >> 8 & 0xff) as f32,
+                    (c >> 16 & 0xff) as f32,
+                    (c >> 24) as f32 / 255.0,
+                );
+                let (r, g, b) = if quad[0].uv[0] > 0.0
+                    && quad[0].uv[1] > 0.0
+                    && (x1 - x0) > 30.0
+                    && (x1 - x0) < 400.0
+                    && c == 0xffffffff
+                {
+                    (200.0, 0.0, 200.0) // an image quad (the app icon)
+                } else {
+                    (r, g, b)
+                };
+                let kx = sw as f32 / ext_w;
+                let ky = sh as f32 / ext_h;
+                for y in (y0 * ky).floor().max(0.0) as usize..((y1 * ky).ceil() as usize).min(sh) {
+                    for x in
+                        (x0 * kx).floor().max(0.0) as usize..((x1 * kx).ceil() as usize).min(sw)
+                    {
+                        let px = &mut tile[y * sw + x];
+                        *px = [
+                            px[0] + (r - px[0]) * a,
+                            px[1] + (g - px[1]) * a,
+                            px[2] + (b - px[2]) * a,
+                        ];
+                    }
+                }
+            }
+            let (col, row) = (n % 4, n / 4);
+            for y in 0..sh {
+                for x in 0..sw {
+                    let i = ((row * sh + y) * sw * 4 + col * sw + x) * 3;
+                    let p = tile[y * sw + x];
+                    sheet[i] = p[0] as u8;
+                    sheet[i + 1] = p[1] as u8;
+                    sheet[i + 2] = p[2] as u8;
+                }
+            }
+        }
+        let file = std::fs::File::create(path).unwrap();
+        let mut enc = png::Encoder::new(file, (sw * 4) as u32, (sh * 4) as u32);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header()
+            .unwrap()
+            .write_image_data(&sheet)
+            .unwrap();
+    }
+
     #[test]
     fn the_intro_layout_fits_the_screen() {
         for size in SIZES {
@@ -1910,12 +2072,6 @@ mod tests {
                 block_width(INTRO_SUB, lay.sub_p) <= w,
                 "subtitle wider than the screen at {size:?}"
             );
-            for text in INTRO_FEATURES {
-                assert!(
-                    block_width(text, lay.sub_p) <= w,
-                    "{text} too wide at {size:?}"
-                );
-            }
         }
     }
 

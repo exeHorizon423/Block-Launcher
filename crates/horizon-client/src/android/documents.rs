@@ -309,7 +309,7 @@ pub fn begin_intro_song(dest_path: PathBuf) -> std::result::Result<(), String> {
         picker_failed("Android document picker is unavailable");
         return Err("Android document picker is unavailable".into());
     }
-    notice("Choose an audio file (MP3, M4A, OGG, WAV) for the intro", false);
+    notice("Choose the intro link MP3 file", false);
     Ok(())
 }
 pub fn begin_cosmetic(is_cape: bool, dest_path: PathBuf) -> std::result::Result<(), String> {
@@ -1051,7 +1051,8 @@ fn stage_wallpaper(
     Ok(())
 }
 
-/// Copy the picked audio file into the launcher home as the intro song.
+/// Install the picked MP3 as the intro link: copied into the app's private storage and
+/// accepted only if it decodes as an MP3.
 fn stage_intro_song(
     dest_path: &std::path::Path,
     mut input: std::fs::File,
@@ -1059,19 +1060,25 @@ fn stage_intro_song(
 ) -> Result<()> {
     use std::io::Read as _;
     const MAX_BYTES: u64 = 40 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    input
+        .by_ref()
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
+        return Err("Pick the intro link MP3 (at most 40 MB)".into());
+    }
+    if horizon_client::intro_track::decode_mp3(&bytes).is_none() {
+        return Err("That file is not a valid MP3 - pick the intro link MP3".into());
+    }
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let tmp = dest_path.with_extension("audio.tmp");
-    let mut out = std::fs::File::create(&tmp)?;
-    let copied = std::io::copy(&mut input.by_ref().take(MAX_BYTES + 1), &mut out)?;
-    drop(out);
-    if copied == 0 || copied > MAX_BYTES {
-        let _ = std::fs::remove_file(&tmp);
-        return Err("Pick an audio file of at most 40 MB".into());
-    }
+    let tmp = dest_path.with_extension("part");
+    std::fs::write(&tmp, &bytes)?;
     std::fs::rename(&tmp, dest_path)?;
-    notice(format!("Intro song set from {name}"), false);
+    crate::platform::mark_intro_track_ready();
+    notice(format!("Intro link installed from {name}"), false);
     Ok(())
 }
 
