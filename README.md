@@ -112,9 +112,5 @@ The build splits it into masked pieces and it is never stored in the source. Wit
 still builds and everything except map search works.
 
 ## Credits
-Based on the open-source Horizon engine and the VOLT launcher. Minecraft is a trademark of Mojang
-AB; this project is not affiliated with Mojang or Microsoft.
 
-## Credits
-
-- Intro song: **Vem Vem** by **Jmilton** (2025), used in the launcher intro with the artist's permission. The song belongs to its artist; all rights reserved. It is not covered by this project's licence and may not be reused from this repository without the artist's consent.
+- Private team builds may play the song **Vem Vem** by **Jmilton** (2025) in the intro. The song belongs to its artist, all rights reserved, and is **not** part of this repository or of the public downloads. The public build uses a built-in, code-generated intro score.

@@ -2,6 +2,12 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-19 (h): song removed from the public build
+
+- The public repository and the public APK no longer contain the song: `crates/horizon-client/src/android/intro-song.mp3` is an **empty placeholder**. With the placeholder the intro uses the built-in code-generated score. The history of this branch was rewritten so no commit carries the song.
+- A private team build replaces that file with the real song before compiling (it plays from 0:07, fades in and out, 60 s). That private build must be made in a private repository and not be published.
+- The "Custom intro song" picker (song stays on the phone) is unchanged.
+
 ## Update 2026-12-19 (g): menu buttons, direct launch, song start, low-RAM defaults
 
 - **Main menu grid:** two new buttons under Settings, **Import ZIP** and **Intro Song**, in the same grid as Worlds/Mods/Settings (the grid now has 12 buttons and 6 rows; row height can shrink to fit small screens, checked by the layout test at every size).

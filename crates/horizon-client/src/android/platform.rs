@@ -816,10 +816,14 @@ pub fn set_intro_song(path: Option<std::path::PathBuf>) {
     *INTRO_SONG.lock().unwrap_or_else(|e| e.into_inner()) = path;
 }
 
-/// The song that ships with the launcher (used with the artist's permission;
-/// credit in the README), written once to the cache so MediaPlayer can open it.
+/// The song that ships only in private builds, written once to the cache so MediaPlayer can open it.
 fn bundled_song_path() -> Option<std::path::PathBuf> {
+    // The public repository keeps this file empty. A private build replaces it with the
+    // team's song before compiling; an empty file means "no bundled song".
     static SONG: &[u8] = include_bytes!("intro-song.mp3");
+    if SONG.len() < 10_000 {
+        return None;
+    }
     let path = cache_dir()?.join("block-intro-song.mp3");
     let up_to_date = std::fs::metadata(&path).is_ok_and(|m| m.len() == SONG.len() as u64);
     if !up_to_date {
