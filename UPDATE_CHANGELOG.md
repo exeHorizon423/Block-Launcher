@@ -2,6 +2,13 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (n): intro fix - no black box, black hole bursts with the title
+
+- The app icon had an opaque dark square background that showed as a big black box behind the logo: it is now transparent (`app_icon.png` rebuilt from `launcher_icon.png`, only the cube and bolt remain).
+- The square four-line "frames" around the hole are now round rings of dots.
+- When "BLOCK LAUNCHER" arrives (28.1 s) the black hole bursts: it collapses in about one second with a shockwave ring and sparks, the rings vanish with it and the top/bottom bars slide away at the same moment.
+- Total length is still 41 s. Android-only code unchanged since the last successful CI build; this change is Rust drawing code and one PNG.
+
 ## Update 2026-12-19 (m): new cinematic 41-second intro, "Please install Intro Link" screen
 
 ### New intro animation (same pixel-art look, new motion)

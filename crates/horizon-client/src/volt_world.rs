@@ -1277,7 +1277,8 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool)
 
     // The black hole's strength (0..1) bends the stars around it.
     let open = ease_out(span(t, 17.0, 24.0));
-    let close = ease_out(span(t, 29.5, 33.5));
+    // The hole bursts the moment the title arrives (28.1 s) and is gone within a second.
+    let close = span(t, 28.1, 29.1).powi(2);
     let hole = open * (1.0 - close);
     let reach = (w * 0.3).min(cy * 0.88).min(h * 0.3);
     let hole_r = reach * hole;
@@ -1458,12 +1459,19 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool)
         for k in 0..6 {
             let phase = (t * 0.55 + k as f32 / 6.0).fract();
             let r = hole_r * (2.2 - 1.4 * phase);
-            let a = 46.0 * hole * (1.0 - phase) * (0.6 + 0.4 * beat);
+            let a = 70.0 * hole * (1.0 - phase) * (0.6 + 0.4 * beat);
             let c = tint(mix(accent, 0xffffff, 0.3), al(a));
-            fill(ui, cx - r, cy - r * 0.55, r * 2.0, 2.0, c);
-            fill(ui, cx - r, cy + r * 0.55, r * 2.0, 2.0, c);
-            fill(ui, cx - r, cy - r * 0.55, 2.0, r * 1.1, c);
-            fill(ui, cx + r - 2.0, cy - r * 0.55, 2.0, r * 1.1, c);
+            for q in 0..40 {
+                let ang = q as f32 / 40.0 * tau + k as f32;
+                fill(
+                    ui,
+                    (cx + ang.cos() * r).floor(),
+                    (cy + ang.sin() * r * 0.55).floor(),
+                    3.0,
+                    3.0,
+                    c,
+                );
+            }
         }
         // Soft halo.
         for k in 0..5 {
@@ -1630,10 +1638,41 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool)
     }
 
     // Cinematic bars slide in and are gone before the end.
-    let bar = h * 0.06 * (1.0 - span(t, 33.0, 36.0));
+    let bar = h * 0.06 * (1.0 - span(t, 28.1, 29.3));
     if bar > 0.5 {
         fill(ui, 0.0, 0.0, w, bar, tint(0x000000, al(255.0)));
         fill(ui, 0.0, h - bar, w, bar, tint(0x000000, al(255.0)));
+    }
+
+    // The hole bursts as the title arrives: a shockwave ring and sparks fly outward.
+    let burst = span(t, 28.1, 30.6);
+    if burst > 0.0 && burst < 1.0 {
+        let fade = 1.0 - burst;
+        let r = reach * (0.4 + 1.6 * ease_out(burst));
+        for q in 0..72 {
+            let ang = q as f32 / 72.0 * tau;
+            fill(
+                ui,
+                (cx + ang.cos() * r).floor(),
+                (cy + ang.sin() * r).floor(),
+                4.0,
+                4.0,
+                tint(mix(0xfff1c2, accent, 0.3), al(200.0 * fade)),
+            );
+        }
+        for i in 0..40 {
+            let ang = noise(i, 0x71) * tau;
+            let speed = 0.5 + 1.4 * noise(i, 0x72);
+            let d = reach * 0.3 + reach * speed * ease_out(burst);
+            fill(
+                ui,
+                (cx + ang.cos() * d).floor(),
+                (cy + ang.sin() * d).floor(),
+                3.0,
+                3.0,
+                tint(0xffffff, al(220.0 * fade)),
+            );
+        }
     }
 
     // The glow flash of the main menu's entrance: it swells on the beat at 36 s, then melts
