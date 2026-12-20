@@ -23,6 +23,7 @@ pub enum Hot {
     Worlds,
     ImportZip,
     IntroSong,
+    About,
 }
 
 /// A tappable rectangle `[x, y, w, h]` in dp.
@@ -359,6 +360,7 @@ fn icon_rows(hot: Hot) -> [u8; 8] {
         Hot::Worlds => [0x3c, 0x6a, 0xf5, 0xf1, 0x8f, 0xcf, 0x66, 0x3c],
         Hot::ImportZip => [0x18, 0x18, 0x18, 0xff, 0x7e, 0x3c, 0x18, 0xff],
         Hot::IntroSong => [0x0e, 0x0a, 0x0a, 0x0a, 0x0a, 0x78, 0xf8, 0x70],
+        Hot::About => [0x18, 0x00, 0x38, 0x18, 0x18, 0x18, 0x3c, 0x00],
     }
 }
 
@@ -1025,6 +1027,79 @@ fn home_wide(
     }
     HomeLayout {
         avatar,
+        targets: out,
+    }
+}
+
+/// The main menu drawn over the 16:9 menu picture. `art` is where the picture sits on the
+/// screen; the picture already holds the logo, the button plates and their labels, so only the
+/// tap areas, the live player chip and the Play / Download button are drawn here.
+pub fn home_art(ui: &mut Ui, art: [f32; 4], view: &HomeView, t: f32) -> HomeLayout {
+    const PURPLE: u32 = 0x8b3dff;
+    let at = |x: f32, y: f32, w: f32, h: f32| {
+        [
+            art[0] + x / 1672.0 * art[2],
+            art[1] + y / 941.0 * art[3],
+            w / 1672.0 * art[2],
+            h / 941.0 * art[3],
+        ]
+    };
+    let mut out: Vec<Target> = Vec::new();
+    let left = [
+        (432.0, Hot::Worlds),
+        (516.0, Hot::Mods),
+        (596.0, Hot::Shaders),
+        (672.0, Hot::Controls),
+        (749.0, Hot::Account),
+        (825.0, Hot::ImportZip),
+    ];
+    for (y, hot) in left {
+        out.push((at(30.0, y, 305.0, 68.0), hot));
+    }
+    let right = [
+        (432.0, Hot::Settings),
+        (516.0, Hot::Packs),
+        (598.0, Hot::Mouse),
+        (678.0, Hot::IntroSong),
+        (758.0, Hot::About),
+    ];
+    for (y, hot) in right {
+        out.push((at(1340.0, y, 302.0, 70.0), hot));
+    }
+    // Player chip: covers the picture's sample "Player / Online".
+    player_card(ui, at(1340.0, 55.0, 302.0, 87.0), view, PURPLE, &mut out);
+    // The two pages the picture has no plate for.
+    pixel_button(
+        ui,
+        at(1340.0, 152.0, 148.0, 42.0),
+        Hot::Wardrobe,
+        "Skins",
+        PURPLE,
+    );
+    out.push((at(1340.0, 152.0, 148.0, 42.0), Hot::Wardrobe));
+    pixel_button(
+        ui,
+        at(1494.0, 152.0, 148.0, 42.0),
+        Hot::Instances,
+        "Profiles",
+        PURPLE,
+    );
+    out.push((at(1494.0, 152.0, 148.0, 42.0), Hot::Instances));
+    // Play / Download / progress, over the picture's Play plate.
+    let play = at(598.0, 658.0, 487.0, 120.0);
+    play_button(ui, play, view, PURPLE, t);
+    if !matches!(view.play, PlayState::Installing(_)) {
+        out.insert(0, (play, Hot::Play));
+    }
+    if let Some(error) = view.error
+        && !matches!(view.play, PlayState::Installing(_))
+    {
+        let r = [play[0], play[1] - 46.0, play[2], 40.0];
+        pixel_surface(ui, r, 0xd05050, 0.0, 0.0);
+        centered(ui, Face::LauncherRegular, 12.0, r, rgb(0xffb4b4), error);
+    }
+    HomeLayout {
+        avatar: None,
         targets: out,
     }
 }

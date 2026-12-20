@@ -167,6 +167,8 @@ pub(crate) enum Action {
     ToggleServerSkinSync,
     ChooseWallpaper,
     ChooseIntroSong,
+    /// Home menu: About (version and engine, shown as a status line).
+    About,
     LeaveLauncher,
     SkipIntro,
     ResetWallpaper,
@@ -788,6 +790,12 @@ pub(super) const EDITION_NOTICE_MARKER: &str = "rust-edition-notice.done";
 
 /// The wallpaper the launcher ships with.
 const DEFAULT_WALLPAPER: &[u8] = include_bytes!("default-wallpaper.jpg");
+/// The 16:9 main-menu picture of the home screen.
+const MENU_ART: &[u8] = include_bytes!("menu-art.jpg");
+thread_local! {
+    /// Where the menu picture was drawn this frame (`[x, y, w, h]` in dp), if it was.
+    static MENU_ART_RECT: std::cell::Cell<Option<[f32; 4]>> = const { std::cell::Cell::new(None) };
+}
 
 /// Where the launcher keeps the wallpaper the player picked.
 fn wallpaper_path(home: &std::path::Path) -> std::path::PathBuf {
@@ -817,6 +825,7 @@ fn hot_action(hot: horizon_client::volt_world::Hot) -> Action {
         Hot::Worlds => Action::HomeTab(HomeTab::Worlds),
         Hot::ImportZip => Action::ImportMap,
         Hot::IntroSong => Action::ChooseIntroSong,
+        Hot::About => Action::About,
     }
 }
 
@@ -1063,8 +1072,11 @@ impl DrawCtx<'_> {
             play,
             error: self.error.as_deref(),
         };
-        let layout = world::home(ui, w, h, self.idle_phase,
-            self.catalog.config.launcher_accent, &view);
+        let layout = match MENU_ART_RECT.with(|c| c.get()) {
+            Some(art) => world::home_art(ui, [art[0] - area[0], art[1] - area[1], art[2], art[3]], &view, self.idle_phase),
+            None => world::home(ui, w, h, self.idle_phase,
+                self.catalog.config.launcher_accent, &view),
+        };
         // The game's own main menu shows this same player and skin.
         {
             let uuid = self.volt_accounts.active().map(|a| a.preview_uuid()).unwrap_or(crate::skin_preview::DEFAULT_STEVE);
@@ -5682,7 +5694,30 @@ impl Launcher {
                     BUNDLED.get_or_init(|| Source::Bytes(DEFAULT_WALLPAPER.to_vec())),
                 )
             };
-            if let Some(photo) = self.photos.get(&key, source, Fit::Wallpaper) {
+            MENU_ART_RECT.with(|c| c.set(None));
+            if home_screen {
+                static MENU: std::sync::OnceLock<Source> = std::sync::OnceLock::new();
+                let src = MENU.get_or_init(|| Source::Bytes(MENU_ART.to_vec()));
+                if let Some(photo) = self.photos.get("menu-art", src, Fit::Menu) {
+                    let (cw, ch) = Fit::Menu.canvas();
+                    // A blurred-looking backdrop fills the side bars, then the whole picture
+                    // sits centred and uncropped so the tap areas line up with its buttons.
+                    let bg = (full_w / cw as f32).max(full_h / ch as f32);
+                    let (bw, bh) = (cw as f32 * bg, ch as f32 * bg);
+                    ui.draw_dynamic_rgba(30, photo.hash, cw, ch, &photo.rgba,
+                        (full_w - bw) / 2.0, (full_h - bh) / 2.0, bw, bh, 255);
+                    ui.rounded(0.0, 0.0, full_w, full_h, 0.0,
+                        horizon_client::ui_theme::color::hex(0x07050d, 200));
+                    let fit = (full_w / cw as f32).min(full_h / ch as f32);
+                    let (dw, dh) = (cw as f32 * fit, ch as f32 * fit);
+                    let (dx, dy) = ((full_w - dw) / 2.0, (full_h - dh) / 2.0);
+                    ui.draw_dynamic_rgba(30, photo.hash, cw, ch, &photo.rgba, dx, dy, dw, dh, 255);
+                    MENU_ART_RECT.with(|c| c.set(Some([dx, dy, dw, dh])));
+                }
+            }
+            if MENU_ART_RECT.with(|c| c.get()).is_some() {
+                // The menu picture already covers the surface.
+            } else if let Some(photo) = self.photos.get(&key, source, Fit::Wallpaper) {
                 let (cw, ch) = Fit::Wallpaper.canvas();
                 // Cover the surface with 7% to spare for the parallax shift.
                 let cover = (full_w / cw as f32).max(full_h / ch as f32) * 1.07;
@@ -6533,6 +6568,11 @@ impl Launcher {
                     }
                     Err(e) => self.catalog.status = format!("Could not apply controls: {e}"),
                 }
+            }
+            Some(Action::About) => {
+                self.chooser = None;
+                self.catalog.status =
+                    "BLOCK Launcher 1.2.1 - Minecraft Block Edition 26.3 - native Rust engine".to_owned();
             }
             Some(Action::ResetControls) => {
                 self.chooser = None;

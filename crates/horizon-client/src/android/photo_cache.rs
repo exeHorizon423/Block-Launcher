@@ -18,6 +18,8 @@ pub enum Fit {
     Full,
     /// The launcher wallpaper: cropped to fill the canvas, never letterboxed.
     Wallpaper,
+    /// The 16:9 main-menu picture (kept whole, drawn with the menu's own buttons over it).
+    Menu,
 }
 impl Fit {
     pub fn canvas(self) -> (u32, u32) {
@@ -25,6 +27,7 @@ impl Fit {
             Fit::Thumb => (192, 108),
             Fit::Full => (896, 504),
             Fit::Wallpaper => (960, 576),
+            Fit::Menu => (1280, 720),
         }
     }
     /// How many finished entries of this class stay cached.
@@ -33,6 +36,7 @@ impl Fit {
             Fit::Thumb => 48,
             Fit::Full => 2,
             Fit::Wallpaper => 1,
+            Fit::Menu => 1,
         }
     }
 }
@@ -141,7 +145,7 @@ impl PhotoCache {
                 .name("volt-photo-decode".into())
                 .stack_size(2 * 1024 * 1024)
                 .spawn(move || {
-                    let decoded = decode(&source, cw, ch, fit == Fit::Wallpaper);
+                    let decoded = decode(&source, cw, ch, fit == Fit::Wallpaper || fit == Fit::Menu);
                     let _ = tx.send((send_key, decoded));
                 })
                 .is_ok()

@@ -2,6 +2,15 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (u): your picture is the main menu
+
+- The picture you sent is now the launcher's main menu itself (`menu-art.jpg`, 1280x720, bundled). It is drawn whole (never cropped) and centred; on screens wider than 16:9 the side bars show a darkened copy of it. Tap areas sit exactly over its buttons: Worlds, Mods, Shaders, Controls, Accounts, Import ZIP on the left; Settings, Resource Packs, Virtual Mouse, Intro Link, About on the right.
+- The picture's "Play" plate is covered by a live button: **DOWNLOAD** when the game is not installed, **RETRY** after an error, a progress bar while installing, **PLAY** when it is installed. The sample "Player / Online" chip is covered by the real account chip (tap = Accounts).
+- The picture has no plates for Skins and Create Profile, so two small buttons, **Skins** and **Profiles**, sit under the player chip. **About** shows the launcher version and engine as a status line (there is no About page yet).
+- The other pages (Worlds, Mods, Shaders, Controls, Accounts, Settings...) keep the launcher's own design over the old wallpaper; they were not redrawn to match the picture in this update.
+- Honest note: the picture shows Mojang's Steve character and a creeper-face logo. It is bundled as you asked, but it is not mine to license; check this before the repository or the APK goes public. Portrait phones: the picture is shown small in the middle, buttons still line up.
+- Android-only code compiles on CI only; not run on a phone.
+
 ## Update 2026-12-20 (t): new main menu, new account design, new 3D orb intro
 
 - **Main menu (landscape phones)** follows your reference: BLOCK logo top-left, player chip top-right, a column of buttons on each side, the big button in the middle. It says **DOWNLOAD** when the game is not installed (RETRY after an error, a progress bar while installing) and **PLAY** when it is. Left: Worlds, Mods, Shaders, Controls, Accounts, Import ZIP. Right: Settings, Resource Packs, Virtual Mouse, Intro Link, Skins, Create Profile. The player model stands above the button. Portrait phones keep the single column.
