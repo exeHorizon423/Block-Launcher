@@ -432,6 +432,20 @@ impl Game<'_> {
     }
     /// Settings that Horizon applies beyond render distance, volume and GUI scale.
     pub(super) fn apply_ui_settings(&mut self) {
+        // Phones with 1-2 GB of RAM keep the view distance inside what their memory can hold
+        // (8 chunks up to 1.5 GB, 12 up to 2.5 GB); chunks beyond it are never loaded.
+        if cfg!(target_os = "android") {
+            static CAP: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+            let cap = *CAP.get_or_init(|| {
+                match horizon_client::extras::detect_total_ram_mib().unwrap_or(0) {
+                    0 => 32,
+                    ..=1536 => 8,
+                    ..=2560 => 12,
+                    _ => 32,
+                }
+            });
+            self.settings.render_distance = self.settings.render_distance.min(cap);
+        }
         self.apply_fullscreen();
         if self.settings.extras.auto_drs == horizon_client::volt_features::AutoDrsMode::Off
             && !self.settings.extras.thermal_guard
@@ -445,7 +459,8 @@ impl Game<'_> {
             r.fullbright = s.extras.fullbright;
             r.improved_transparency = s.improved_transparency;
             r.set_present_mode(s.vsync, s.horizon.present_mode);
-            r.animated_textures = s.horizon.animated_textures;
+            r.animated_textures =
+                s.horizon.animated_textures && !horizon_client::mobs::anim::animations_off();
             r.animation_step_ticks = if s.extras.anim_throttle { 2 } else { 1 };
             r.active_anim_cull = s.extras.active_anim_cull;
             r.fast_translucency = s.extras.fast_translucency;

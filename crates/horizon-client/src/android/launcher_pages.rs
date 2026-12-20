@@ -116,6 +116,7 @@ pub(crate) enum Action {
     ToggleAppearance,
     ToggleLiquid,
     LowDetailTextures,
+    BareBonesPack,
     IntroSound,
     CycleAccent,
     ConnectServer(usize),
@@ -1589,6 +1590,22 @@ impl DrawCtx<'_> {
             );
 
             let seg_x = cx + cw - acc_w - seg_w - 10.0;
+            if page == Page::Packs && seg_x - (cx + 200.0) >= 200.0 {
+                // The built-in Bare Bones pack, first in the pack list: tap to switch it.
+                let on = self.catalog.config.bare_bones_pack;
+                let chip = [cx + 196.0, cy + 2.0, 196.0, 27.0];
+                ui.rounded(chip[0], chip[1], chip[2], chip[3], 9.0, if on { theme::CRIMSON_BADGE() } else { theme::CARD() });
+                ui.border(chip[0], chip[1], chip[2], chip[3], 9.0, if on { theme::CRIMSON() } else { theme::BORDER() });
+                draw_centered_text(
+                    ui,
+                    Face::LauncherMedium,
+                    12.0,
+                    chip,
+                    if on { theme::ON_CRIMSON() } else { theme::MUTED() },
+                    if on { "Bare Bones (built-in): ON" } else { "Bare Bones (built-in): OFF" },
+                );
+                self.targets.push((chip, Action::BareBonesPack));
+            }
             ui.rounded(seg_x, cy + 4.0, seg_w, 38.0, 10.0, theme::CARD());
             ui.border(seg_x, cy + 4.0, seg_w, 38.0, 10.0, theme::BORDER());
             for (idx, &origin) in origins.iter().enumerate() {
@@ -4116,6 +4133,13 @@ impl DrawCtx<'_> {
                 false,
             ),
             (
+                "Bare Bones texture pack (built-in)",
+                String::new(),
+                Action::BareBonesPack,
+                Some(c.bare_bones_pack),
+                false,
+            ),
+            (
                 "Low-detail textures",
                 String::new(),
                 Action::LowDetailTextures,
@@ -6168,6 +6192,16 @@ impl Launcher {
             Some(Action::IntroSound) => {
                 self.catalog.config.intro_sound ^= true;
                 self.catalog.config.save(&self.home)?;
+            }
+            Some(Action::BareBonesPack) => {
+                self.catalog.config.bare_bones_pack ^= true;
+                horizon_client::sprites::set_bare_bones(self.catalog.config.bare_bones_pack);
+                self.catalog.config.save(&self.home)?;
+                self.catalog.status = if self.catalog.config.bare_bones_pack {
+                    "Bare Bones pack is on: flat, lightest block textures. Takes effect the next time you press Play.".into()
+                } else {
+                    "Bare Bones pack is off. Takes effect the next time you press Play.".into()
+                };
             }
             Some(Action::LowDetailTextures) => {
                 self.catalog.config.low_detail_textures ^= true;

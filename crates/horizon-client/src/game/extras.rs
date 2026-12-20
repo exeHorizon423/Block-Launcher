@@ -133,12 +133,16 @@ impl Game<'_> {
 
         if now - self.extras.cached_rss_mib.0 >= 1.0
             && (self.settings.extras.perf_hud != horizon_client::volt_features::PerfHudMode::Off
-                || self.settings.extras.memory_saver)
+                || self.settings.extras.memory_saver
+                || cfg!(target_os = "android"))
         {
             self.extras.cached_rss_mib = (now, horizon_threads::resident_ram_mib().unwrap_or(0));
         }
 
-        if self.settings.extras.memory_saver && now - self.extras.last_mem_trim_at >= 30.0 {
+        // Unused memory is handed back every 60 seconds (always on Android).
+        if (self.settings.extras.memory_saver || cfg!(target_os = "android"))
+            && now - self.extras.last_mem_trim_at >= 60.0
+        {
             self.extras.last_mem_trim_at = now;
             self.particles.trim_memory();
             self.pending_uploads.shrink_to_fit();

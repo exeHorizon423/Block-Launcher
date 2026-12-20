@@ -2,6 +2,18 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (p): performance build for 1 GB / 2 GB phones
+
+Audit result: the engine already had a large optimisation system (Volt Boost presets incl. Low-RAM Rescue, entity/item/block-entity caps, tick ranges, chunk upload caps, frustum priority meshing, cave occlusion, smart frame pacer, thermal guard, memory saver). Nothing was duplicated; the changes below tighten it for Android.
+
+- **Particles:** on Android every visible particle is disabled in the particle engine (`particles.rs`, `set_visible_particles_off`): nothing is created, simulated, uploaded or drawn (block, explosion, weather, ambient, water, mob, firework, emitters). Only `block_marker` (the invisible-block indicator for barrier/light blocks) is still made, so that function keeps working. "Invisible Particle" was interpreted as this marker; tell me if you meant something else.
+- **Animations:** on Android mob and player model animation holds the rest pose (legs, arms, tails, idle motion, swings; heads still turn), the Not Enough Animations / gesture layer is skipped, animated block textures stay still, and view bobbing is off (`mobs/anim.rs`, `game/options.rs`, `game/fov.rs`). Not covered: keyframe-driven bosses (warden, sniffer, camel and similar) still play their own animation, the launcher's own UI transitions, and the new intro film.
+- **Bare Bones texture pack (built-in):** new setting (default ON): every block texture is flattened to its own average colour at 16 px with transparency kept, animation stays off. It is generated from the textures the game already has, so no pack file is shipped (the original Bare Bones pack is Mojang's and cannot be committed). Toggle: Settings > "Bare Bones texture pack (built-in)" and a chip at the top of the Resource Packs page. Takes effect on the next Play. It is not an entry inside the in-game pack screen.
+- **Memory:** unused memory is handed back to Android every 60 seconds (always on Android, was 30 s and only with Memory Saver).
+- **Chunks:** on phones with up to 1.5 GB RAM the view distance is capped at 8 chunks, up to 2.5 GB at 12; chunks beyond it are not requested (existing streaming unloads outside the radius).
+- Existing pre-existing failing test: `mobs::anim` shield/brush pose tests fail on the untouched tree too.
+- Not measured: no FPS, RAM or temperature benchmark was run (Android-only, CI builds it); expect gains but numbers are **Unverified**.
+
 ## Update 2026-12-20 (o): the original intro is back, now with the Minecraft world being destroyed
 
 - The original BLOCK intro (night sky, the cube built from flying pixels, lightning strike, dawn, title, feature lines) is the intro again, still exactly 41 s and synced so the strike lands where the music gets loud (about 17.8 s). The cinematic black-hole intro stays in the code (`cinematic_scene`) but is not used.
