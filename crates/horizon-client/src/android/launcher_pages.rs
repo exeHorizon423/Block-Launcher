@@ -5057,16 +5057,24 @@ impl DrawCtx<'_> {
 
         ui.text(
             Face::LauncherMedium,
-            15.5,
+            18.0,
             x + 16.0,
-            y + 12.0,
+            y + 10.0,
             theme::TEXT(),
-            "Accounts",
+            "Create Account",
+        );
+        ui.text(
+            Face::LauncherRegular,
+            11.5,
+            x + 16.0,
+            y + 33.0,
+            theme::MUTED(),
+            "Pick a type, then choose a name or sign in.",
         );
 
         // Saved accounts list (top section)
-        let max_list_rows = ((h - 216.0) / 36.0).floor().clamp(2.0, 4.0) as usize;
-        let list_start_y = y + 38.0;
+        let max_list_rows = ((h - 236.0) / 36.0).floor().clamp(2.0, 4.0) as usize;
+        let list_start_y = y + 56.0;
         let active_id = self.volt_accounts.active_id.as_str();
         for (idx, acc) in self
             .volt_accounts
@@ -5162,9 +5170,26 @@ impl DrawCtx<'_> {
         match self.catalog.account_tab {
             AccountProvider::Offline => {
                 let val = self.catalog.offline_name_input.clone();
+                // A live preview tile with the first letter of the new name.
+                let tile = [x + 14.0, fy, 34.0, 34.0];
+                ui.rounded(tile[0], tile[1], tile[2], tile[3], 8.0, theme::CRIMSON());
+                ui.border(tile[0], tile[1], tile[2], tile[3], 8.0, theme::BORDER_CRIMSON());
+                let initial = val
+                    .chars()
+                    .next()
+                    .map(|c| c.to_uppercase().to_string())
+                    .unwrap_or_else(|| "?".to_owned());
+                draw_centered_text(
+                    ui,
+                    Face::LauncherMedium,
+                    16.0,
+                    tile,
+                    theme::ON_CRIMSON(),
+                    &initial,
+                );
                 self.draw_input_field(
                     ui,
-                    [x + 14.0, fy, w - 28.0, 34.0],
+                    [x + 54.0, fy, w - 68.0, 34.0],
                     "offline_name",
                     &val,
                     "Offline username (1-16 chars)",

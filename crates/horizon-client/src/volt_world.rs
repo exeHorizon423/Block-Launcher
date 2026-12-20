@@ -849,6 +849,9 @@ pub fn home(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, view: &HomeView) -
         &mut out,
     );
 
+    if !portrait {
+        return home_wide(ui, w, h, t, accent, view, out);
+    }
     let mw = if portrait {
         w - 2.0 * m
     } else {
@@ -932,6 +935,94 @@ pub fn home(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, view: &HomeView) -
         );
     }
 
+    HomeLayout {
+        avatar,
+        targets: out,
+    }
+}
+
+/// The left and right button columns of the wide (landscape) main menu.
+const MENU_LEFT: [(Hot, &str); 6] = [
+    (Hot::Worlds, "Worlds"),
+    (Hot::Mods, "Mods"),
+    (Hot::Shaders, "Shaders"),
+    (Hot::Controls, "Controls"),
+    (Hot::Account, "Accounts"),
+    (Hot::ImportZip, "Import ZIP"),
+];
+const MENU_RIGHT: [(Hot, &str); 6] = [
+    (Hot::Settings, "Settings"),
+    (Hot::Packs, "Resource Packs"),
+    (Hot::Mouse, "Virtual Mouse"),
+    (Hot::IntroSong, "Intro Link"),
+    (Hot::Wardrobe, "Skins"),
+    (Hot::Instances, "Create Profile"),
+];
+
+/// The landscape main menu: brand top-left, player chip top-right, a column of
+/// buttons on each side and the big Play / Download button in the middle.
+fn home_wide(
+    ui: &mut Ui,
+    w: f32,
+    h: f32,
+    t: f32,
+    accent: u32,
+    view: &HomeView,
+    mut out: Vec<Target>,
+) -> HomeLayout {
+    let m = 12.0;
+    let g = 6.0;
+    let col_w = (w * 0.20).clamp(130.0, 210.0);
+    let rows = MENU_LEFT.len() as f32;
+    let rh = ((h * 0.52 - (rows - 1.0) * g) / rows).clamp(26.0, 46.0);
+    let col_h = rows * rh + (rows - 1.0) * g;
+    let y0 = h - m - 16.0 - col_h;
+    for (side, list) in [(0, MENU_LEFT), (1, MENU_RIGHT)] {
+        let x = if side == 0 { m } else { w - m - col_w };
+        for (i, (hot, label)) in list.into_iter().enumerate() {
+            let r = [x, y0 + i as f32 * (rh + g), col_w, rh];
+            pixel_button(ui, r, hot, label, accent);
+            out.push((r, hot));
+        }
+    }
+    let pw = (w * 0.32).clamp(200.0, 340.0);
+    let ph = (h * 0.15).clamp(40.0, 64.0);
+    let play = [(w - pw) / 2.0, h * 0.70, pw, ph];
+    play_button(ui, play, view, accent, t);
+    if !matches!(view.play, PlayState::Installing(_)) {
+        out.insert(0, (play, Hot::Play));
+    }
+    let note = format!("Native build 26.3  \u{2022}  {} played", view.played);
+    centered(
+        ui,
+        Face::LauncherRegular,
+        11.0,
+        [play[0], play[1] + ph + 4.0, pw, 16.0],
+        rgb(MUTED),
+        &note,
+    );
+    if let Some(error) = view.error
+        && !matches!(view.play, PlayState::Installing(_))
+    {
+        let r = [play[0], play[1] - 48.0, pw, 42.0];
+        pixel_surface(ui, r, 0xd05050, 0.0, 0.0);
+        centered(ui, Face::LauncherRegular, 12.0, r, rgb(0xffb4b4), error);
+    }
+    // The 3D player stands above the Play button, name plate over its head.
+    let tag_h = 26.0;
+    let top = m + 62.0;
+    let free = play[1] - 8.0 - top - tag_h - if view.error.is_some() { 52.0 } else { 0.0 };
+    let ah = free.min(w * 0.30);
+    let aw = (ah * 0.5).min(pw);
+    let avatar = (ah >= 110.0).then_some([(w - aw) / 2.0, play[1] - 8.0 - ah, aw, ah]);
+    if let Some([ax, ay, aw, _]) = avatar {
+        name_plate(
+            ui,
+            [ax, ay - tag_h + 2.0, aw, tag_h - 6.0],
+            view.player,
+            accent,
+        );
+    }
     HomeLayout {
         avatar,
         targets: out,
@@ -1243,6 +1334,7 @@ const INTRO_FEATURES: [&str; 5] = [
 /// `SCENE_SPEED` so it lasts INTRO_SECS): night sky, the cube built from flying pixels, a
 /// lightning strike that blows the Minecraft world apart, then dawn, the title and the
 /// feature lines. Rectangles and text only.
+#[allow(dead_code)]
 fn film_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool) {
     let lay = intro_layout(w, h);
     let g = if fade_out {
@@ -2339,12 +2431,496 @@ fn cinematic_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: b
     let _ = lay.below;
 }
 
+// ------------------------------------------------------------ the orb intro
+
+/// Dots along a line: the wireframe and ring edges are drawn as small squares.
+fn dots(ui: &mut Ui, a: (f32, f32), b: (f32, f32), n: usize, size: f32, color: u32) {
+    for i in 0..=n {
+        let f = i as f32 / n as f32;
+        fill(
+            ui,
+            a.0 + (b.0 - a.0) * f - size / 2.0,
+            a.1 + (b.1 - a.1) * f - size / 2.0,
+            size,
+            size,
+            color,
+        );
+    }
+}
+
+/// A lit, turning 3D sphere: shaded scanlines plus meridians that rotate with `rot`.
+fn sphere(ui: &mut Ui, cx: f32, cy: f32, r: f32, rot: f32, core: u32, al: u32) {
+    if r < 2.0 {
+        return;
+    }
+    let step = (r / 22.0).max(2.0);
+    let mut dy = -r;
+    while dy < r {
+        let mid = dy + step / 2.0;
+        let half = (r * r - mid * mid).max(0.0).sqrt();
+        let lit = (1.0 - (mid / r + 1.0) / 2.0).clamp(0.0, 1.0);
+        let body = mix(0x1a0f33, core, 0.25 + 0.75 * lit);
+        fill(
+            ui,
+            (cx - half).floor(),
+            (cy + dy).floor(),
+            (half * 2.0).ceil(),
+            step + 0.5,
+            tint(body, al),
+        );
+        // The bright side, upper left.
+        fill(
+            ui,
+            (cx - half * 0.85).floor(),
+            (cy + dy).floor(),
+            (half * 0.7).ceil(),
+            step + 0.5,
+            tint(mix(core, 0xffffff, 0.35 * lit), al / 3),
+        );
+        dy += step;
+    }
+    for k in 0..6 {
+        let lon = rot + k as f32 * std::f32::consts::PI / 6.0 * 2.0;
+        if lon.cos() <= 0.0 {
+            continue;
+        }
+        for j in 0..=14 {
+            let lat = -1.45 + 2.9 * j as f32 / 14.0;
+            let x = cx + r * lat.cos() * lon.sin();
+            let y = cy + r * lat.sin();
+            fill(
+                ui,
+                x - 1.2,
+                y - 1.2,
+                2.4,
+                2.4,
+                tint(mix(core, 0xffffff, 0.7), al * 3 / 4),
+            );
+        }
+    }
+}
+
+/// A wireframe cube turned by (`ax`, `ay`), half-size `s`, drawn as dotted edges.
+fn wire_cube(ui: &mut Ui, cx: f32, cy: f32, s: f32, ax: f32, ay: f32, color: u32) {
+    let mut v = [(0.0f32, 0.0f32); 8];
+    for (i, p) in v.iter_mut().enumerate() {
+        let (x, y, z) = (
+            if i & 1 == 0 { -s } else { s },
+            if i & 2 == 0 { -s } else { s },
+            if i & 4 == 0 { -s } else { s },
+        );
+        let (x, z) = (x * ay.cos() + z * ay.sin(), -x * ay.sin() + z * ay.cos());
+        let (y, z) = (y * ax.cos() - z * ax.sin(), y * ax.sin() + z * ax.cos());
+        let persp = 1.0 / (1.0 - z / (s * 7.0));
+        *p = (cx + x * persp, cy + y * persp);
+    }
+    for i in 0..8usize {
+        for bit in [1usize, 2, 4] {
+            if i & bit == 0 {
+                dots(
+                    ui,
+                    v[i],
+                    v[i | bit],
+                    (s / 5.0).clamp(6.0, 18.0) as usize,
+                    2.6,
+                    color,
+                );
+            }
+        }
+    }
+}
+
+/// The shadow keeper: an original tall dark blocky figure with horns, a torn cape and two
+/// burning magenta eyes. `u` is the block size, (x, y) the middle of its feet.
+fn shadow_figure(ui: &mut Ui, x: f32, y: f32, u: f32, glow: f32, al: u32) {
+    let dark = 0x0b0716;
+    let edge = 0x2a1650;
+    let mut part = |ui: &mut Ui, dx: f32, dy: f32, w: f32, h: f32, c: u32| {
+        fill(ui, x + dx * u, y + dy * u, w * u, h * u, tint(c, al));
+    };
+    part(ui, -3.0, -9.0, 6.0, 5.5, edge); // cape
+    part(ui, -1.5, -6.0, 3.0, 6.0, dark); // legs
+    part(ui, -2.0, -11.0, 4.0, 5.0, dark); // body
+    part(ui, -3.4, -11.0, 1.4, 5.0, dark); // arms
+    part(ui, 2.0, -11.0, 1.4, 5.0, dark);
+    part(ui, -1.75, -14.0, 3.5, 3.0, dark); // head
+    part(ui, -2.2, -15.6, 0.9, 2.0, edge); // horns
+    part(ui, 1.3, -15.6, 0.9, 2.0, edge);
+    let eye = mix(0x7a1fa0, 0xff4df0, glow);
+    part(ui, -1.2, -13.0, 0.9, 0.5, eye);
+    part(ui, 0.3, -13.0, 0.9, 0.5, eye);
+    fill(
+        ui,
+        x - 1.6 * u,
+        y - 13.3 * u - u,
+        3.2 * u,
+        2.2 * u,
+        tint(0xff4df0, (40.0 * glow) as u32 * al / 255),
+    );
+}
+
+/// The BLOCK Launcher intro: a glowing 3D orb locked in a spinning cube bursts open and the
+/// BLOCK logo comes out, a shadow figure steps in front of it and the logo knocks it away.
+/// Plays in real seconds `t` (0..=INTRO_SECS).
+fn orb_film(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool) {
+    let tau = std::f32::consts::TAU;
+    let g = if fade_out {
+        1.0 - ease_out(span(t, INTRO_SECS - 2.6, INTRO_SECS))
+    } else {
+        1.0
+    };
+    let al = |v: f32| ((v * g).clamp(0.0, 255.0)) as u32;
+    let burst = 17.8;
+    let hit = 27.6;
+    fill(ui, 0.0, 0.0, w, h, tint(0x000000, al(255.0)));
+
+    // Background: black, warming to deep violet as the story goes on.
+    let warm = span(t, 2.0, 10.0) * 0.8 + span(t, burst, burst + 3.0) * 0.2;
+    for i in 0..14 {
+        let f = i as f32 / 13.0;
+        fill(
+            ui,
+            0.0,
+            h * i as f32 / 14.0,
+            w,
+            h / 14.0 + 1.0,
+            tint(mix(0x000000, mix(0x120826, 0x341a66, f), warm), al(255.0)),
+        );
+    }
+    for i in 0..70 {
+        let x = (w * noise(i, 0x61) + t * (2.0 + (i % 3) as f32 * 3.0)).rem_euclid(w);
+        let y = h * noise(i, 0x62);
+        let tw = 0.5 + 0.5 * (t * (1.0 + noise(i, 0x63) * 2.0) + noise(i, 0x64) * tau).sin();
+        fill(
+            ui,
+            x.floor(),
+            y.floor(),
+            2.0,
+            2.0,
+            tint(0xffffff, al(150.0 * tw * span(t, 0.5, 3.0))),
+        );
+    }
+
+    // Camera shake: grows while the cube charges, kicks at the burst and at the hit.
+    let charge = span(t, 10.0, burst);
+    let mut shake = 6.0 * charge * charge;
+    shake += 12.0 * (1.0 - span(t - burst, 0.0, 0.9)).powi(2) * (t >= burst) as u32 as f32;
+    shake += 14.0 * (1.0 - span(t - hit, 0.0, 0.9)).powi(2) * (t >= hit) as u32 as f32;
+    let cx = w / 2.0 + shake * (t * 71.0).sin();
+    let cy = h * 0.46 + shake * (t * 59.0).cos();
+    let big = (h * 0.24).min(w * 0.22);
+
+    // Act 1 and 2: the orb rises, then the cube closes round it.
+    if t < burst {
+        let rise = ease_out(span(t, 2.0, 9.0));
+        let r = big * rise * (1.0 + 0.06 * (t * 3.0).sin());
+        for k in 0..4 {
+            let ring = r * (1.5 + k as f32 * 0.55 + 0.1 * (t * 2.0 + k as f32).sin());
+            for i in 0..40 {
+                let a = i as f32 / 40.0 * tau
+                    + t * (0.4 + k as f32 * 0.2) * if k % 2 == 0 { 1.0 } else { -1.0 };
+                fill(
+                    ui,
+                    cx + ring * a.cos() - 1.5,
+                    cy + ring * 0.32 * a.sin() - 1.5,
+                    3.0,
+                    3.0,
+                    tint(accent, al(110.0 * rise / (1.0 + k as f32 * 0.4))),
+                );
+            }
+        }
+        for k in 0..3 {
+            disc(
+                ui,
+                cx,
+                cy,
+                r * (1.35 - k as f32 * 0.12),
+                4.0,
+                tint(accent, al(18.0 * rise)),
+            );
+        }
+        sphere(
+            ui,
+            cx,
+            cy,
+            r,
+            t * (1.0 + charge * 3.0),
+            mix(accent, 0xffffff, 0.25 + 0.5 * charge),
+            al(255.0),
+        );
+        let cube_in = ease_out(span(t, 9.5, 12.5));
+        if cube_in > 0.0 {
+            let s = big * 1.15 * cube_in;
+            wire_cube(ui, cx, cy, s, t * 0.9, t * 1.3, tint(0xffd84a, al(230.0)));
+            wire_cube(
+                ui,
+                cx,
+                cy,
+                s * 0.8,
+                -t * 0.7,
+                t * 1.8,
+                tint(accent, al(160.0)),
+            );
+        }
+        // Cracks of light through the sphere as the charge builds.
+        for i in 0..(charge * 18.0) as i32 {
+            let a = noise(i, 0x71) * tau;
+            let len = big * (0.8 + noise(i, 0x72));
+            dots(
+                ui,
+                (cx, cy),
+                (cx + a.cos() * len, cy + a.sin() * len),
+                22,
+                2.4,
+                tint(0xffffff, al(210.0 * charge)),
+            );
+        }
+        if t > burst - 0.5 {
+            fill(
+                ui,
+                0.0,
+                0.0,
+                w,
+                h,
+                tint(0xffffff, al(255.0 * span(t, burst - 0.5, burst))),
+            );
+        }
+    }
+
+    // Act 3: the burst. Eight cube shards fly out and a white flash fades.
+    if t >= burst {
+        let since = t - burst;
+        for i in 0..8 {
+            let a = i as f32 / 8.0 * tau + 0.4;
+            let d = big * (0.2 + 3.2 * ease_out(span(since, 0.0, 2.2)));
+            let sz = (big * 0.16 * (1.0 - span(since, 1.0, 2.6))).max(0.0);
+            fill(
+                ui,
+                cx + a.cos() * d - sz / 2.0,
+                cy + a.sin() * d * 0.7 - sz / 2.0,
+                sz,
+                sz,
+                tint(0xffd84a, al(240.0)),
+            );
+        }
+        for k in 0..3 {
+            let ring = big * 3.0 * ease_out(span(since - k as f32 * 0.25, 0.0, 1.6));
+            for i in 0..64 {
+                let a = i as f32 / 64.0 * tau;
+                fill(
+                    ui,
+                    cx + ring * a.cos() - 2.0,
+                    cy + ring * 0.6 * a.sin() - 2.0,
+                    4.0,
+                    4.0,
+                    tint(
+                        accent,
+                        al(200.0 * (1.0 - span(since - k as f32 * 0.25, 0.0, 1.6))),
+                    ),
+                );
+            }
+        }
+        fill(
+            ui,
+            0.0,
+            0.0,
+            w,
+            h,
+            tint(0xffffff, al(255.0 * (1.0 - span(since, 0.0, 1.3)))),
+        );
+    }
+
+    // The logo: rises out of the burst, then moves for the fight and returns.
+    let logo_in = ease_out(span(t, burst, burst + 2.6));
+    if logo_in > 0.0 {
+        let s = (big * 1.7 / 14.0).max(3.0) * (0.4 + 0.6 * logo_in);
+        let step_left = ease_out(span(t, 21.0, 23.0));
+        let charge_at = ease_out(span(t, hit - 0.6, hit)).powi(2);
+        let back = ease_out(span(t, hit + 0.6, hit + 2.4));
+        let mut lx = cx - w * 0.22 * step_left;
+        let far = w * 0.36;
+        lx += far * charge_at * (1.0 - back);
+        lx += (w * 0.22 * step_left) * back;
+        let ly = cy - big * 0.1 * (1.0 - logo_in) + 4.0 * (t * 2.2).sin();
+        for k in 0..3 {
+            disc(
+                ui,
+                lx,
+                ly,
+                8.0 * s * (1.0 + k as f32 * 0.35),
+                5.0,
+                tint(accent, al(22.0 * logo_in)),
+            );
+        }
+        draw_cube(ui, lx, ly, s, al(255.0 * logo_in));
+        let title_a = ease_out(span(t, burst + 1.0, burst + 3.5));
+        let p = ((w - 40.0) / (INTRO_TITLE.chars().count() as f32 * 6.0))
+            .clamp(1.5, 4.0)
+            .min(s * 0.5);
+        let shown = ((title_a * INTRO_TITLE.chars().count() as f32).ceil() as usize)
+            .min(INTRO_TITLE.chars().count());
+        let text: String = INTRO_TITLE.chars().take(shown).collect();
+        let tw = block_width(INTRO_TITLE, p);
+        block_text(
+            ui,
+            &text,
+            lx - tw / 2.0 + 2.0,
+            ly + 8.0 * s + 2.0,
+            p,
+            tint(INK, al(255.0)),
+        );
+        block_text(
+            ui,
+            &text,
+            lx - tw / 2.0,
+            ly + 8.0 * s,
+            p,
+            tint(0xffffff, al(255.0)),
+        );
+    }
+
+    // Act 4: the shadow figure walks in, is hit by the logo and tumbles away.
+    if (21.5..hit + 3.0).contains(&t) {
+        let u = (big / 9.0).max(4.0);
+        let ground = h * 0.78;
+        fill(
+            ui,
+            0.0,
+            ground,
+            w,
+            2.0,
+            tint(accent, al(70.0 * span(t, 21.5, 23.5))),
+        );
+        let walk = ease_out(span(t, 21.5, 26.0));
+        let fx = w * 1.15 - walk * (w * 0.50);
+        let glow = 0.5 + 0.5 * (t * 9.0).sin();
+        // Dark vignette while it looms.
+        let loom = span(t, 22.0, 26.0) * (1.0 - span(t, hit, hit + 0.6));
+        for i in 0..8 {
+            let f = i as f32 / 8.0;
+            fill(
+                ui,
+                0.0,
+                0.0,
+                w * (0.18 - f * 0.02),
+                h,
+                tint(0x000000, al(110.0 * loom * (1.0 - f))),
+            );
+            fill(
+                ui,
+                w - w * (0.18 - f * 0.02),
+                0.0,
+                w * (0.18 - f * 0.02),
+                h,
+                tint(0x000000, al(110.0 * loom * (1.0 - f))),
+            );
+        }
+        if t < hit {
+            shadow_figure(ui, fx, ground, u * (0.8 + 0.5 * walk), glow, al(255.0));
+        } else {
+            // Knocked apart: eight dark blocks fly right and fall.
+            let since = t - hit;
+            for i in 0..8 {
+                let vx = (0.35 + noise(i, 0x91)) * w * 0.9;
+                let vy = -(0.4 + noise(i, 0x92)) * h * 1.1;
+                let px = fx + vx * since;
+                let py = ground - 9.0 * u + vy * since + h * 1.4 * since * since;
+                let sz = u * (1.6 + noise(i, 0x93) * 1.8);
+                let a = al(255.0 * (1.0 - span(since, 1.6, 3.0)));
+                fill(
+                    ui,
+                    px,
+                    py,
+                    sz,
+                    sz,
+                    tint(if i % 2 == 0 { 0x0b0716 } else { 0x2a1650 }, a),
+                );
+                fill(
+                    ui,
+                    px + sz * 0.2,
+                    py + sz * 0.3,
+                    sz * 0.25,
+                    sz * 0.15,
+                    tint(0xff4df0, a),
+                );
+            }
+        }
+        if t >= hit {
+            let since = t - hit;
+            for k in 0..2 {
+                let ring = w * 0.5 * ease_out(span(since - k as f32 * 0.15, 0.0, 1.2));
+                for i in 0..56 {
+                    let a = i as f32 / 56.0 * tau;
+                    fill(
+                        ui,
+                        fx + ring * a.cos() - 2.5,
+                        ground - 6.0 * u + ring * 0.5 * a.sin() - 2.5,
+                        5.0,
+                        5.0,
+                        tint(
+                            0xffffff,
+                            al(220.0 * (1.0 - span(since - k as f32 * 0.15, 0.0, 1.2))),
+                        ),
+                    );
+                }
+            }
+            fill(
+                ui,
+                0.0,
+                0.0,
+                w,
+                h,
+                tint(0xffffff, al(170.0 * (1.0 - span(since, 0.0, 0.5)))),
+            );
+        }
+    }
+
+    // Act 5: the title card, a turning wire cube round the logo and the feature lines.
+    let card = ease_out(span(t, 29.5, 32.0));
+    if card > 0.0 {
+        wire_cube(
+            ui,
+            cx,
+            cy,
+            big * 1.2,
+            t * 0.6,
+            t * 0.9,
+            tint(accent, al(150.0 * card)),
+        );
+        let sub_p = (((w - 30.0) / (INTRO_SUB.chars().count() as f32 * 6.0)) * 0.5).clamp(1.0, 2.2);
+        let sw = block_width(INTRO_SUB, sub_p);
+        block_text(
+            ui,
+            INTRO_SUB,
+            cx - sw / 2.0,
+            h * 0.74,
+            sub_p,
+            tint(0xd8c8ff, al(230.0 * card)),
+        );
+        let line = (((t - 32.0) / 1.2).floor() as i32).clamp(0, 4) as usize;
+        if t >= 32.0 {
+            let text = INTRO_FEATURES[line];
+            let f = span((t - 32.0) % 1.2, 0.0, 0.25) * (1.0 - span((t - 32.0) % 1.2, 0.95, 1.2));
+            let fw = block_width(text, sub_p);
+            block_text(
+                ui,
+                text,
+                cx - fw / 2.0,
+                h * 0.74 + 12.0 * sub_p,
+                sub_p,
+                tint(mix(accent, 0xffffff, 0.5), al(255.0 * f)),
+            );
+        }
+    }
+    let _ = (INTRO_FEATURES.len(), GOLD);
+}
+
 /// The intro over the launcher, `elapsed` seconds in. There is no skip: it
 /// runs its two minutes, fades out by itself and returns true when it is over.
 /// (`short` is kept for the callers; the return trip plays the full intro too.)
 pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, accent: u32) -> bool {
     let total = if short { INTRO_RETURN_SECS } else { INTRO_SECS };
-    film_scene(ui, w, h, elapsed.min(total) * SCENE_SPEED, accent, true);
+    orb_film(ui, w, h, elapsed.min(total), accent, true);
     elapsed >= total
 }
 
@@ -2646,8 +3222,8 @@ mod tests {
             return;
         };
         let times = [
-            2.0f32, 5.0, 8.0, 11.0, 14.0, 16.5, 17.5, 18.0, 18.4, 19.0, 20.0, 22.0, 25.0, 30.0,
-            36.0, 40.0,
+            2.5f32, 6.0, 9.0, 12.0, 15.0, 17.5, 18.2, 19.5, 23.0, 25.5, 27.0, 27.9, 29.0, 31.0,
+            34.0, 39.0,
         ];
         let (sw, sh) = (480usize, 216usize);
         let atlas = HudAtlas::build(std::path::Path::new("/nonexistent/volt-test")).unwrap();
@@ -2656,7 +3232,7 @@ mod tests {
             let mut batch = HudBatch::new([1600, 720]);
             let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
             let (w, h) = (ui.w, ui.h);
-            film_scene(&mut ui, w, h, t * SCENE_SPEED, GOLD, true);
+            orb_film(&mut ui, w, h, t, GOLD, true);
             let verts = ui.batch_mut().vertices.clone();
             let ext_w = verts.iter().map(|v| v.pos[0]).fold(1.0f32, f32::max);
             let ext_h = verts.iter().map(|v| v.pos[1]).fold(1.0f32, f32::max);

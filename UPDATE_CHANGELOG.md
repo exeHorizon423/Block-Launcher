@@ -2,6 +2,15 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (t): new main menu, new account design, new 3D orb intro
+
+- **Main menu (landscape phones)** follows your reference: BLOCK logo top-left, player chip top-right, a column of buttons on each side, the big button in the middle. It says **DOWNLOAD** when the game is not installed (RETRY after an error, a progress bar while installing) and **PLAY** when it is. Left: Worlds, Mods, Shaders, Controls, Accounts, Import ZIP. Right: Settings, Resource Packs, Virtual Mouse, Intro Link, Skins, Create Profile. The player model stands above the button. Portrait phones keep the single column.
+- The reference picture (Steve, the dog, the AI castle art, the creeper-face logo) was **not** copied: it contains Mojang's character and an AI-made image, and the repo must not hold Mojang assets. The menu uses the launcher's own world and buttons. **About** is not in the menu because the launcher has no About page yet; Skins and Create Profile took its place so nothing was lost.
+- **Account creation redesigned:** the Accounts card is now "Create Account" with a short hint, and the Offline form shows a live preview tile with the first letter of the new name. Same actions as before (Create / Switch, Rename, Ely.by, Microsoft).
+- **New 41 s intro (3D, no Minecraft):** a glowing sphere with turning meridians rises, a spinning wireframe cube locks round it and cracks of light grow, the screen shakes, then it bursts; the BLOCK logo and title come out, a tall dark horned figure (original design, not a Mojang character, not Herobrine) walks in, the logo charges and knocks it apart, then the title card with a turning cube and the feature lines. Fade out at 41 s. No Lamborghini or real-brand content. Music beats are not re-synced: the burst is at 17.8 s as before.
+- Everything is drawn from rectangles by the launcher; a frame stays under the existing vertex budget test.
+- Not run on a phone; Android-only UI code compiles on CI only.
+
 ## Update 2026-12-20 (s): intro only on a fresh launch, MCPE controls
 
 - **Intro:** returning from a game to the launcher no longer replays the intro (it was re-armed on every return). It plays only when the launcher is opened fresh.
