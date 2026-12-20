@@ -2205,9 +2205,7 @@ pub fn minimap_rows() -> Vec<Result<Item, &'static str>> {
 pub fn volt_boost_rows() -> Vec<Result<Item, &'static str>> {
     use Item::*;
     vec![
-        Err("Volt Boost Profiles & Live Telemetry"),
-        Ok(VoltPreset),
-        Ok(VoltAutoOptimize),
+        Err("Live Telemetry & Memory"),
         Ok(VoltPerfHud),
         Ok(VoltPerfHudCorner),
         Ok(VoltPurgeRam),

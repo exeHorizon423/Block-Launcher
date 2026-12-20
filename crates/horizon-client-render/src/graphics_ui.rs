@@ -13,6 +13,7 @@ use crate::{
     settings::{Opt, Settings},
     text::Text,
     ui,
+    volt_settings_ui::{self, VoltRowKind},
 };
 
 /// Compatibility entry level for `options_ui`.
@@ -33,16 +34,22 @@ pub enum Page {
     Advanced,
     Hdr,
     Info,
+    /// The Volt shader controls and the external shader packs (moved here from FPS Setting).
+    ShaderPacks,
+    /// The independent Vibrations switch: always the last entry of Video Settings.
+    Vibrations,
 }
 
 impl Page {
-    pub const ALL: [Page; 6] = [
+    pub const ALL: [Page; 8] = [
         Page::General,
         Page::Quality,
         Page::Performance,
         Page::Advanced,
         Page::Hdr,
         Page::Info,
+        Page::ShaderPacks,
+        Page::Vibrations,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -53,6 +60,8 @@ impl Page {
             Page::Advanced => "Advanced",
             Page::Hdr => "HDR",
             Page::Info => "Informative",
+            Page::ShaderPacks => "Shader Packs",
+            Page::Vibrations => "Vibrations",
         }
     }
 
@@ -68,6 +77,8 @@ impl Page {
             }
             Page::Hdr => "High dynamic range peak brightness, paper white and black level.",
             Page::Info => "Dynamic Lights and Full Bright. They only change your own screen.",
+            Page::ShaderPacks => "Volt Shaders, their tuning and external shader packs.",
+            Page::Vibrations => "Turns the phone and controller vibration feedback on or off.",
         }
     }
 
@@ -118,6 +129,8 @@ pub enum H {
 pub enum Item {
     Vanilla(Opt),
     Horizon(H),
+    /// An option that used to live on the Volt (FPS Setting) pages.
+    Volt(VoltRowKind),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -174,6 +187,53 @@ pub fn rows(level: Level) -> Vec<Row> {
 
 /// Full 5-page grouped definition matching Image 1 (`General`, `Quality`, `Performance`, `Advanced`, `HDR`).
 pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
+    let mut pages = base_page_groups();
+    let volt = |entries: Vec<(&'static str, Vec<volt_settings_ui::VoltEntry>)>| {
+        entries
+            .into_iter()
+            .map(|(name, list)| {
+                let settings: Vec<Setting> = list
+                    .into_iter()
+                    .map(|e| match e.kind {
+                        // Same setting as the Horizon rows: use the native control.
+                        VoltRowKind::Opt(o) => Setting {
+                            item: Item::Vanilla(o),
+                            cost: e.cost,
+                            text: e.desc,
+                        },
+                        kind => Setting {
+                            item: Item::Volt(kind),
+                            cost: e.cost,
+                            text: e.desc,
+                        },
+                    })
+                    .collect();
+                (name, settings)
+            })
+            .collect::<Vec<_>>()
+    };
+    for (page, groups) in pages.iter_mut() {
+        if *page == Page::Performance {
+            groups.extend(volt(volt_settings_ui::performance_groups()));
+        }
+    }
+    pages.push((Page::ShaderPacks, volt(volt_settings_ui::shader_groups())));
+    // Vibrations stays the very last entry: one independent switch.
+    pages.push((
+        Page::Vibrations,
+        vec![(
+            "Vibration feedback",
+            vec![Setting {
+                item: Item::Vanilla(Opt::PadVibration),
+                cost: Cost::None,
+                text: "ON: phone and controller vibration (hits, block breaking, explosions). OFF: none.",
+            }],
+        )],
+    ));
+    pages
+}
+
+fn base_page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
     use Cost::*;
     let far_desc = if crate::graphics::reduced_far_detail_suggested() {
         "Reduced draws far terrain coarser: faster on this integrated GPU."
@@ -436,12 +496,6 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         ),
                     ],
                 ),
-            ],
-        ),
-        (
-            Page::Advanced,
-            vec![
-                ("Frame Delivery", adv_system),
                 (
                     "Anti-Aliasing & Reconstruction",
                     vec![
@@ -457,6 +511,12 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         ),
                     ],
                 ),
+            ],
+        ),
+        (
+            Page::Advanced,
+            vec![
+                ("Frame Delivery", adv_system),
                 (
                     "Diagnostics",
                     vec![s_h(
@@ -828,6 +888,8 @@ impl Item {
             Item::Vanilla(Opt::Autosave) => s.autosave_indicator,
             Item::Vanilla(Opt::CutoutLeaves) => s.cutout_leaves,
             Item::Vanilla(Opt::ImprovedTransparency) => s.improved_transparency,
+            Item::Vanilla(Opt::PadVibration) => s.controller.vibration,
+            Item::Volt(kind) => return volt_settings_ui::entry_switch(kind, s),
             _ => return None,
         })
     }
@@ -836,6 +898,7 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.slider_position(s),
             Item::Horizon(h) => h.slider(s),
+            Item::Volt(_) => None,
         }
     }
 
@@ -845,8 +908,19 @@ impl Item {
                 "Full Detail Distance",
                 lang::tr("%s chunks", &[&s.render_distance]),
             ),
+            Item::Vanilla(Opt::PadVibration) => labelled(
+                "Vibrations",
+                if s.controller.vibration { "ON" } else { "OFF" },
+            ),
             Item::Vanilla(o) => o.label(s),
             Item::Horizon(h) => h.label(s),
+            Item::Volt(kind) => {
+                let (name, value) = volt_settings_ui::entry_parts(kind, s, None);
+                match value {
+                    Some(v) => Text::literal(format!("{name}: {v}")),
+                    None => Text::literal(name),
+                }
+            }
         }
     }
 
@@ -857,6 +931,7 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.set_slider(s, v),
             Item::Horizon(h) => h.set_slider(s, v),
+            Item::Volt(_) => {}
         }
         self.touched(s);
     }
@@ -868,38 +943,40 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.cycle(s, back, framebuffer),
             Item::Horizon(h) => h.cycle(s, back),
+            Item::Volt(kind) => volt_settings_ui::row_cycle(kind, s, back, framebuffer),
         }
         self.touched(s);
     }
 
     fn touched(self, s: &mut Settings) {
-        let presetless = matches!(
-            self,
-            Item::Horizon(
-                H::Preset
-                    | H::Overlay
-                    | H::Pacing
-                    | H::PresentMode
-                    | H::Workers
-                    | H::BatteryMode
-                    | H::GraphicsApi
-                    | H::DynamicLights
-                    | H::Fullbright
-            ) | Item::Vanilla(
-                Opt::GuiScale
-                    | Opt::Fullscreen
-                    | Opt::Vsync
-                    | Opt::MaxFps
-                    | Opt::Fov
-                    | Opt::Gamma
-                    | Opt::InactivityFps
-                    | Opt::ViewBobbing
-                    | Opt::ChunkFade
-                    | Opt::Vignette
-                    | Opt::Autosave
-                    | Opt::AttackIndicator
-            )
-        );
+        let presetless = matches!(self, Item::Volt(_) | Item::Vanilla(Opt::PadVibration))
+            || matches!(
+                self,
+                Item::Horizon(
+                    H::Preset
+                        | H::Overlay
+                        | H::Pacing
+                        | H::PresentMode
+                        | H::Workers
+                        | H::BatteryMode
+                        | H::GraphicsApi
+                        | H::DynamicLights
+                        | H::Fullbright
+                ) | Item::Vanilla(
+                    Opt::GuiScale
+                        | Opt::Fullscreen
+                        | Opt::Vsync
+                        | Opt::MaxFps
+                        | Opt::Fov
+                        | Opt::Gamma
+                        | Opt::InactivityFps
+                        | Opt::ViewBobbing
+                        | Opt::ChunkFade
+                        | Opt::Vignette
+                        | Opt::Autosave
+                        | Opt::AttackIndicator
+                )
+            );
         if !presetless {
             s.horizon.preset = Preset::Custom;
         }
@@ -914,6 +991,7 @@ pub enum Action {
     OpenAdvanced,
     OpenSimple,
     OpenHdr,
+    OpenShaderPacks,
     BindKey(&'static str),
     Done,
 }
@@ -1923,6 +2001,9 @@ impl GraphicsUi {
         self.focus = Some(FocusTarget::Item(item));
         match item {
             Item::Horizon(H::HdrSettings) => vec![Action::ButtonClick, Action::OpenHdr],
+            Item::Volt(VoltRowKind::OpenShaderPacks) => {
+                vec![Action::ButtonClick, Action::OpenShaderPacks]
+            }
             Item::Horizon(H::HdrKey) => {
                 self.changed = true;
                 vec![
@@ -2016,6 +2097,41 @@ impl GraphicsUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_settings_layout_has_performance_shaders_and_last_vibrations() {
+        let all = Page::ALL;
+        assert_eq!(all.last(), Some(&Page::Vibrations));
+        assert!(all.contains(&Page::ShaderPacks));
+        let groups = page_groups();
+        let perf = groups
+            .iter()
+            .find(|(p, _)| *p == Page::Performance)
+            .unwrap();
+        let rows: usize = perf.1.iter().map(|(_, v)| v.len()).sum();
+        assert!(
+            rows > 40,
+            "Performance keeps every old Boost option ({rows})"
+        );
+        let has_preset = groups.iter().any(|(_, g)| {
+            g.iter().any(|(_, v)| {
+                v.iter().any(|st| {
+                    matches!(
+                        st.item,
+                        Item::Volt(VoltRowKind::Extra(crate::extras::Item::VoltPreset))
+                    )
+                })
+            })
+        });
+        assert!(!has_preset, "Boost Profile selector is removed");
+        let vib = groups.iter().find(|(p, _)| *p == Page::Vibrations).unwrap();
+        assert_eq!(vib.1.iter().map(|(_, v)| v.len()).sum::<usize>(), 1);
+        let shaders = groups
+            .iter()
+            .find(|(p, _)| *p == Page::ShaderPacks)
+            .unwrap();
+        assert!(!shaders.1.is_empty());
+    }
 
     #[test]
     fn all_five_pages_populate_and_undo_restores_settings() {

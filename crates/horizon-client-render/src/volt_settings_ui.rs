@@ -65,10 +65,10 @@ pub enum VoltRowKind {
 }
 
 #[derive(Clone, Copy)]
-struct VoltEntry {
-    kind: VoltRowKind,
-    cost: Cost,
-    desc: &'static str,
+pub(crate) struct VoltEntry {
+    pub(crate) kind: VoltRowKind,
+    pub(crate) cost: Cost,
+    pub(crate) desc: &'static str,
 }
 
 #[derive(Clone, Copy)]
@@ -156,14 +156,13 @@ fn tab_groups(_s: &Settings) -> Vec<(VoltTab, Vec<(&'static str, Vec<VoltEntry>)
     // 1. BOOST
     let mut boost_groups = vec![
         (
-            "Resolution & Boost Profiles",
+            "Resolution & Telemetry",
             vec![
                 e_opt(
                     Opt::VoltResolutionScale,
                     Saves,
                     "Internal 3D world resolution scale (25%..=200%) while keeping HUD crisp.",
                 ),
-                e_ext(ExtraItem::VoltPreset, Saves),
                 e_ext(ExtraItem::VoltPerfHud, None),
                 e_ext(ExtraItem::VoltPerfHudCorner, None),
             ],
@@ -250,6 +249,191 @@ fn tab_groups(_s: &Settings) -> Vec<(VoltTab, Vec<(&'static str, Vec<VoltEntry>)
     ]
 }
 
+/// Every individual optimisation option of the old Volt Boost page and the rendering options of
+/// the old Visuals tab (without the shader controls), grouped for Video Settings > Performance.
+/// The Boost Profile selector (presets and auto-optimise) is not part of it.
+pub(crate) fn performance_groups() -> Vec<(&'static str, Vec<VoltEntry>)> {
+    use Cost::*;
+    let mut groups: Vec<(&'static str, Vec<VoltEntry>)> = Vec::new();
+    for r in extras::volt_boost_rows() {
+        match r {
+            Err(header) => groups.push((header, Vec::new())),
+            Ok(item) => {
+                if matches!(item, ExtraItem::VoltPreset | ExtraItem::VoltAutoOptimize) {
+                    continue;
+                }
+                if groups.is_empty() {
+                    groups.push(("Performance", Vec::new()));
+                }
+                if let Some(last) = groups.last_mut() {
+                    last.1.push(e_ext(item, Saves));
+                }
+            }
+        }
+    }
+    groups.push((
+        "Vulkan FPS Engine+",
+        BOOST_PLUS_ITEMS.iter().map(|&a| e_volt(a, Saves)).collect(),
+    ));
+    groups.push((
+        "Performance Mods (Live Sync)",
+        vec![
+            e_mod(VoltModId::Sodium, Saves),
+            e_mod(VoltModId::Lithium, Saves),
+            e_mod(VoltModId::FerriteCore, Saves),
+            e_mod(VoltModId::ImmediatelyFast, Saves),
+            e_mod(VoltModId::EntityCulling, Saves),
+            e_mod(VoltModId::MoreCulling, Saves),
+            e_mod(VoltModId::DynamicFps, Saves),
+            e_mod(VoltModId::ModernFix, Saves),
+            e_mod(VoltModId::BadOptimizations, Saves),
+            e_mod(VoltModId::Krypton, Saves),
+        ],
+    ));
+    groups.push((
+        "Connected Textures, Foliage & 3D Items",
+        vec![
+            e_volt(VoltAct::VisualsCtmGlass, Low),
+            e_volt(VoltAct::VisualsBetterGrass, Low),
+            e_volt(VoltAct::VisualsDroppedItems3d, Low),
+        ],
+    ));
+    groups.push((
+        "Visual Mods & Lighting",
+        vec![
+            e_mod(VoltModId::Fullbright, None),
+            e_mod(VoltModId::LowFire, None),
+            e_mod(VoltModId::NoFog, Saves),
+            e_mod(VoltModId::BetterClouds, Low),
+            e_mod(VoltModId::EnhancedBlockEntities, Saves),
+            e_mod(VoltModId::EntityModelFeatures, Low),
+            e_mod(VoltModId::EntityTextureFeatures, Low),
+            e_mod(VoltModId::BetterAnimations, Low),
+        ],
+    ));
+    groups
+}
+
+/// The shader controls of the old FPS Setting page (Volt Shaders and the external packs button)
+/// for Video Settings > Shader Packs.
+pub(crate) fn shader_groups() -> Vec<(&'static str, Vec<VoltEntry>)> {
+    use Cost::*;
+    const TUNE: &str = "Fine-tunes this Volt Shader effect.";
+    let slider = |o: Opt| e_opt(o, Low, TUNE);
+    let it = |i: ExtraItem| e_ext(i, Low);
+    let v = |a: VoltAct| e_volt(a, Low);
+    vec![
+        (
+            "Shader Packs",
+            vec![
+                e_ext(ExtraItem::VoltShaderEnable, Medium),
+                VoltEntry {
+                    kind: VoltRowKind::OpenShaderPacks,
+                    cost: None,
+                    desc: "Browse and select external .hshader / shader packs.",
+                },
+                it(ExtraItem::VoltShaderProfile),
+                it(ExtraItem::VoltShaderReset),
+            ],
+        ),
+        (
+            "BSL & Complementary Style & Comfort",
+            vec![
+                v(VoltAct::ShaderStyle),
+                v(VoltAct::ShaderEyeComfort),
+                v(VoltAct::ShaderAutoPbr),
+                v(VoltAct::ShaderGlowingOres),
+                v(VoltAct::ShaderOreGlow),
+                v(VoltAct::ShaderCloudShadows),
+            ],
+        ),
+        (
+            "3D Clouds, Milky Way & Atmosphere",
+            vec![
+                v(VoltAct::ShaderCloudsMode),
+                v(VoltAct::ShaderCloudCoverage),
+                it(ExtraItem::VoltShaderCustomSky),
+                it(ExtraItem::VoltShaderSunHalo),
+                it(ExtraItem::VoltShaderAurora),
+                v(VoltAct::ShaderNightSkyPlus),
+                v(VoltAct::ShaderRainbow),
+                it(ExtraItem::VoltShaderDepthHaze),
+                slider(Opt::VoltShaderSunsetGlow),
+            ],
+        ),
+        (
+            "Moving Vegetation & Wind",
+            vec![
+                it(ExtraItem::VoltShaderWavePlants),
+                it(ExtraItem::VoltShaderWaveLeaves),
+                it(ExtraItem::VoltShaderWaveWater),
+                it(ExtraItem::VoltShaderStormWind),
+                slider(Opt::VoltShaderWindSpeed),
+                slider(Opt::VoltShaderWindStrength),
+            ],
+        ),
+        (
+            "Lighting & Shadows",
+            vec![
+                it(ExtraItem::VoltShaderSunShading),
+                it(ExtraItem::VoltShaderFoliageGlow),
+                slider(Opt::VoltShaderShadowRichness),
+                it(ExtraItem::VoltShaderRainWetness),
+                it(ExtraItem::VoltShaderTorchStyle),
+                slider(Opt::VoltShaderTorchIntensity),
+                slider(Opt::VoltShaderEmissiveGlow),
+            ],
+        ),
+        (
+            "Water, Foam & Reflections",
+            vec![
+                it(ExtraItem::VoltShaderWaterRipples),
+                v(VoltAct::ShaderWaterFoam),
+                it(ExtraItem::VoltShaderWaterGlint),
+                it(ExtraItem::VoltShaderClearWater),
+                it(ExtraItem::VoltShaderUnderwaterRefract),
+                slider(Opt::VoltShaderWaterReflection),
+            ],
+        ),
+        (
+            "Post-Processing & Color Grading",
+            vec![
+                it(ExtraItem::VoltShaderTonemap),
+                it(ExtraItem::VoltShaderBloom),
+                it(ExtraItem::VoltShaderSunRays),
+                it(ExtraItem::VoltShaderVignette),
+                slider(Opt::VoltShaderVibrance),
+                slider(Opt::VoltShaderSaturation),
+                slider(Opt::VoltShaderContrast),
+                slider(Opt::VoltShaderExposure),
+                slider(Opt::VoltShaderWarmth),
+            ],
+        ),
+    ]
+}
+
+/// Click on a row of the old Volt pages from another settings screen (cycle or toggle it).
+pub(crate) fn row_cycle(kind: VoltRowKind, s: &mut Settings, right: bool, framebuffer: [i32; 2]) {
+    match kind {
+        VoltRowKind::Opt(opt) => opt.cycle(s, right, framebuffer),
+        VoltRowKind::Extra(item) => {
+            if item.key_name().is_none() {
+                item.cycle(&mut s.extras, right);
+                sync_catalog_from_engine(&mut s.extras, &s.horizon);
+            }
+        }
+        VoltRowKind::Volt(act) => {
+            act.trigger(&mut s.extras, right);
+            sync_catalog_from_engine(&mut s.extras, &s.horizon);
+        }
+        VoltRowKind::Mod(id) => {
+            let next = !s.extras.mod_catalog.is_on(id);
+            apply_mod_to_engine(id, next, &mut s.extras, &mut s.horizon);
+        }
+        _ => {}
+    }
+}
+
 fn opt_fallback_caption(opt: Opt) -> Option<&'static str> {
     Some(match opt {
         Opt::VoltResolutionScale => "Resolution Scaler",
@@ -275,7 +459,7 @@ fn opt_fallback_caption(opt: Opt) -> Option<&'static str> {
     })
 }
 
-fn entry_parts(
+pub(crate) fn entry_parts(
     kind: VoltRowKind,
     s: &Settings,
     binding: Option<&'static str>,
@@ -350,7 +534,7 @@ fn entry_parts(
     }
 }
 
-fn entry_switch(kind: VoltRowKind, s: &Settings) -> Option<bool> {
+pub(crate) fn entry_switch(kind: VoltRowKind, s: &Settings) -> Option<bool> {
     match kind {
         VoltRowKind::Extra(item) => item.switch(&s.extras),
         VoltRowKind::Mod(id) => Some(s.extras.mod_catalog.is_on(id)),
@@ -648,7 +832,7 @@ impl VoltSettingsUi {
         );
         batch.text_styled(
             atlas,
-            &Text::literal("FPS Setting"),
+            &Text::literal("Performance"),
             sx,
             sy + 10.0,
             style::MUTED,

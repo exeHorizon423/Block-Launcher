@@ -1525,7 +1525,7 @@ impl Title {
                         cx - 100.0,
                         y + 120.0,
                         200.0,
-                        &lang::get_or("volt.settings.button", "FPS Setting"),
+                        &lang::get_or("volt.settings.button", "Video Settings"),
                         true,
                         8,
                     ),

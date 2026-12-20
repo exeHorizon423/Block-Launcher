@@ -2,6 +2,19 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (r): Video Settings restructured (Performance / Shader Packs / Vibrations)
+
+All changes are inside the game's own Options > Video Settings, not the launcher UI.
+
+- **Performance** now holds every individual option of the old Boost pages (resolution and telemetry, Vulkan FPS Engine+, performance mods with live sync, connected textures / foliage / 3D items, visual mods and lighting) plus Anti-Aliasing (moved from Advanced) and the chunk-builder / block-update rows. Each row keeps its own control and its own saved setting.
+- **Boost Profile selector removed** (Balanced / Performance / Low presets and Auto-Optimize rows). Every individual option stays. The preset code remains internal only (the first-run Low-RAM default on Android still uses it).
+- **Shader Packs** (new page): the Volt shader switch, external shader packs button, profile/reset and all BSL / Complementary shader controls, moved from the old FPS Setting page.
+- **Vibrations** (new page, always last): one independent ON/OFF switch, saved in the controller settings file. On Android it now also works for touch play (it used to require a gamepad in use), including block-breaking feedback.
+- **FPS Setting / FPS-Rendering category removed**: the Options button is gone, the title-screen button now opens Video Settings, and the other entry points (pause menu, startup menu) open Video Settings too. No functionality was deleted; the old Volt pages are no longer reachable from the UI.
+- Tests: a new structure test (Vibrations last, no Boost Profile row, Shader Packs not empty, Performance rows kept); the old navigation tests updated. Two wgpu GPU tests fail in the sandbox (no GPU), unrelated.
+- **Sodium "Black & Transparent UI": NOT integrated.** No single original pack by that name was found. Closest candidates are the MIT-licensed, archived "Sodium-Like Translucent GUI" (built for Minecraft 1.20.5-1.21, based on "Dark Transparent GUI") and similar packs. They edit Mojang textures, target other versions and need a GUI-translucency mod, and the sandbox cannot download them. Shipping them would risk the "never commit Mojang's files" rule. Licence and 26.3 compatibility: **Unverified**.
+- Not run on a phone; Android-only code compiles on CI only.
+
 ## Update 2026-12-20 (q): corrections to the performance build
 
 - **Mob and player animations are back** exactly as vanilla (view bobbing too). They were switched off by mistake in update p.

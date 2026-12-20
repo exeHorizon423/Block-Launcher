@@ -657,7 +657,7 @@ impl Game<'_> {
         let settings = &self.settings.controller;
         if (!settings.enabled && !cfg!(target_os = "android"))
             || !settings.vibration
-            || !self.pad.in_use
+            || (!self.pad.in_use && !cfg!(target_os = "android"))
         {
             return;
         }

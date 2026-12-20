@@ -3521,7 +3521,6 @@ impl OptionsUi {
                     ("options.resourcepack", Some(Page::Packs)),
                     ("options.accessibility", Some(Page::Accessibility)),
                     ("horizon.pages.mods", Some(Page::Mods)),
-                    ("horizon.pages.open.horizon_settings", Some(Page::VoltGlass)),
                 ];
                 let rows = entries.len().div_ceil(2) as f32;
                 let gy = (61.0 + 30.0f32).min(h - 33.0 - rows * 24.0);
@@ -4853,6 +4852,7 @@ impl OptionsUi {
                     Action::SliderDrag => events.push(Event::SliderDrag),
                     Action::OpenAdvanced => self.push(Page::GraphicsAdvanced),
                     Action::OpenHdr => self.push(Page::GraphicsHdr),
+                    Action::OpenShaderPacks => self.push(Page::ShaderPacks),
                     Action::BindKey(name) => self.arm_binding(name),
                     Action::OpenSimple => {
                         if self.stack.len() >= 2
@@ -5942,6 +5942,7 @@ impl OptionsUi {
                     Action::SliderDrag => events.push(Event::SliderDrag),
                     Action::OpenAdvanced => self.push(Page::GraphicsAdvanced),
                     Action::OpenHdr => self.push(Page::GraphicsHdr),
+                    Action::OpenShaderPacks => self.push(Page::ShaderPacks),
                     Action::BindKey(name) => self.arm_binding(name),
                     Action::OpenSimple => {
                         self.stack.pop();
@@ -6919,12 +6920,6 @@ mod tests {
                 false,
             )
         };
-        assert_eq!(
-            click(&mut ui, &mut s, Act::Push(Page::VoltGlass)),
-            vec![Event::ButtonClick]
-        );
-        assert_eq!(ui.page(), Page::VoltGlass);
-        let _ = ui.stack.pop();
         ui.push(Page::Horizon);
         assert_eq!(
             click(&mut ui, &mut s, Act::Push(Page::Extras)),
@@ -7796,7 +7791,8 @@ mod tests {
         // Vanilla's Options surfaces Mod Menu, Volt Settings (frosted-glass hub), and Credits.
         let main = pushes(&mut ui);
         assert!(main.contains(&Page::Graphics));
-        assert_eq!(&main[main.len() - 2..], [Page::Mods, Page::VoltGlass]);
+        assert!(!main.contains(&Page::VoltGlass));
+        assert_eq!(main.last(), Some(&Page::Mods));
         ui.push(Page::Horizon);
         assert_eq!(
             pushes(&mut ui),
@@ -7846,11 +7842,11 @@ mod tests {
                 ..
             }
         )));
-        assert!(vb_widgets.iter().any(|w| matches!(
+        // The Boost Profile selector is gone; individual options remain.
+        assert!(!vb_widgets.iter().any(|w| matches!(
             &w.kind,
             WKind::Button {
                 act: Act::Extra(crate::extras::Item::VoltPreset),
-                active: true,
                 ..
             }
         )));

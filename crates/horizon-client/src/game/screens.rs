@@ -309,7 +309,7 @@ impl Game<'_> {
             }
             Some(1) => self.open_options(false),
             Some(15) => self.open_options_at(false, horizon_client::options_ui::Page::Controls),
-            Some(14) => self.open_options_at(false, horizon_client::options_ui::Page::VoltGlass),
+            Some(14) => self.open_options_at(false, horizon_client::options_ui::Page::Graphics),
             Some(3) => self.open_stats(),
             Some(4) => self.open_advancements(true),
             Some(9) => self.open_world_options(),
