@@ -1227,6 +1227,642 @@ fn draw_cube(ui: &mut Ui, cx: f32, cy: f32, s: f32, alpha: u32) {
     }
 }
 
+const SCENE_SECS: f32 = SCENE_LENGTH;
+/// The film is composed on a 120-second timeline and played this much faster.
+const SCENE_SPEED: f32 = SCENE_SECS / INTRO_SECS;
+/// Lines shown one after another in act V, 4.4 s of film time each from 84 s.
+const INTRO_FEATURES: [&str; 5] = [
+    "BUILT IN RUST",
+    "NATIVE ARM64 SPEED",
+    "VULKAN AND OPENGL ES",
+    "MAPS  SKINS  CAPES",
+    "MADE FOR EVERY PHONE",
+];
+
+/// One frame of the original BLOCK Launcher film at scene time `u` (0..=120 s, played at
+/// `SCENE_SPEED` so it lasts INTRO_SECS): night sky, the cube built from flying pixels, a
+/// lightning strike that blows the Minecraft world apart, then dawn, the title and the
+/// feature lines. Rectangles and text only.
+fn film_scene(ui: &mut Ui, w: f32, h: f32, u: f32, accent: u32, fade_out: bool) {
+    let lay = intro_layout(w, h);
+    let g = if fade_out {
+        1.0 - ease_out(span(u, SCENE_SECS - 4.0, SCENE_SECS))
+    } else {
+        1.0
+    };
+    let al = |v: f32| ((v * g).clamp(0.0, 255.0)) as u32;
+    fill(ui, 0.0, 0.0, w, h, tint(0x000000, al(255.0)));
+    let tau = std::f32::consts::TAU;
+    let dawn = ease_out(span(u, 58.0, 92.0));
+    let sky_in = span(u, 0.0, 3.0);
+
+    // Sky: sixteen bands, night to dawn.
+    for i in 0..16 {
+        let t = i as f32 / 15.0;
+        let night = mix(0x05060f, 0x1a1238, t);
+        let day = mix(0x2b2f6b, 0xf29a5a, t);
+        fill(
+            ui,
+            0.0,
+            h * i as f32 / 16.0,
+            w,
+            h / 16.0 + 1.0,
+            tint(mix(night, day, dawn), al(255.0 * sky_in)),
+        );
+    }
+
+    // Stars: three layers drifting at different speeds, twinkling.
+    let stars_in = span(u, 1.0, 5.0) * (1.0 - dawn * 0.92);
+    for i in 0..110 {
+        let layer = i % 3;
+        let x = (w * noise(i, 0x51) + u * (0.6 + layer as f32 * 0.5)).rem_euclid(w);
+        let y = h * 0.72 * noise(i, 0x52);
+        let twinkle = 0.5 + 0.5 * (u * (1.0 + noise(i, 0x53) * 2.5) + noise(i, 0x54) * tau).sin();
+        let size = if layer == 2 { 3.0 } else { 2.0 };
+        fill(
+            ui,
+            x.floor(),
+            y.floor(),
+            size,
+            size,
+            tint(0xffffff, al(230.0 * twinkle * stars_in)),
+        );
+    }
+
+    // Aurora: two slow ribbons of light over the night sky.
+    let aurora = span(u, 4.0, 16.0) * (1.0 - span(u, 58.0, 80.0));
+    if aurora > 0.0 {
+        let cw = w / 40.0;
+        for k in 0..2 {
+            let col = if k == 0 { accent } else { 0x35d6c0 };
+            for c in 0..40 {
+                let cf = c as f32;
+                let yc = h * (0.20 + 0.08 * k as f32)
+                    + 18.0 * (u * 0.35 + cf * 0.35 + k as f32 * 2.0).sin();
+                let hh = 46.0 + 22.0 * (u * 0.5 + cf * 0.5 + k as f32).sin();
+                let a = 24.0 * aurora * (0.5 + 0.5 * (cf * 0.22 + u * 0.4).sin());
+                fill(ui, cf * cw, yc - hh / 2.0, cw + 1.0, hh, tint(col, al(a)));
+            }
+        }
+    }
+
+    // Shake after the lightning strike.
+    let shake_t = u - 52.0;
+    let (dx, dy) = if (0.0..1.6).contains(&shake_t) {
+        let amp = 4.0 * (1.0 - shake_t / 1.6).powi(2);
+        (amp * (u * 61.0).sin(), amp * (u * 53.0).cos())
+    } else {
+        (0.0, 0.0)
+    };
+    let cx = w / 2.0 + dx;
+    let bob = if u > 56.0 { 3.0 * (u * 0.9).sin() } else { 0.0 };
+    let cube_cy = lay.cube_top + 7.0 * lay.px + dy + bob;
+
+    // The Minecraft world: a blocky meadow with trees. The strike at 52 s cracks it, shakes it
+    // and blows it apart; the debris tumbles away and the dawn landscape rises where it stood.
+    draw_world(ui, w, h, u, g);
+
+    // The sun comes up behind the hills, with clouds drifting by.
+    let sun = ease_out(span(u, 62.0, 96.0));
+    if sun > 0.0 {
+        let (sx, sy) = (w * 0.74, h * 0.86 - sun * h * 0.56);
+        for k in 0..4 {
+            let r = 22.0 + k as f32 * 18.0;
+            notched(
+                ui,
+                sx - r,
+                sy - r,
+                r * 2.0,
+                r * 2.0,
+                6.0,
+                tint(0xffd27a, al((70.0 - k as f32 * 15.0) * sun)),
+            );
+        }
+        fill(
+            ui,
+            sx - 14.0,
+            sy - 14.0,
+            28.0,
+            28.0,
+            tint(0xfff2b0, al(255.0 * sun)),
+        );
+    }
+    let clouds = span(u, 60.0, 75.0) * (1.0 - span(u, 108.0, 116.0));
+    if clouds > 0.0 {
+        for i in 0..6 {
+            let x = (w * noise(i, 0x71) + u * (6.0 + noise(i, 0x72) * 8.0)).rem_euclid(w + 120.0)
+                - 60.0;
+            let y = h * (0.10 + 0.22 * noise(i, 0x73));
+            let c = tint(0xffffff, al(46.0 * clouds * dawn.max(0.25)));
+            fill(ui, x, y, 54.0, 10.0, c);
+            fill(ui, x + 10.0, y - 8.0, 30.0, 10.0, c);
+            fill(ui, x + 22.0, y + 10.0, 30.0, 6.0, c);
+        }
+    }
+
+    // A pixel landscape rises from below in three layers.
+    let rise = 1.0 - ease_out(span(u, 56.0, 72.0));
+    if rise < 1.0 {
+        let cols = 60;
+        let cw = w / cols as f32;
+        for layer in 0..3 {
+            let (night, day) = [
+                (0x141a3c, 0x6d86b8),
+                (0x0f1630, 0x3f8f5a),
+                (0x0b0f22, 0x2f6f3c),
+            ][layer];
+            let colour = mix(night, day, dawn);
+            for c in 0..cols {
+                let cf = c as f32;
+                let l = layer as f32;
+                let bump =
+                    0.5 + 0.25 * (cf * 0.31 + l * 1.7).sin() + 0.25 * (cf * 0.77 + l * 3.1).sin();
+                let top = h - h * (0.07 + 0.05 * (2.0 - l)) - h * 0.06 * bump + rise * h * 0.4;
+                let top = (top / 6.0).floor() * 6.0;
+                fill(
+                    ui,
+                    cf * cw,
+                    top,
+                    cw + 1.0,
+                    h - top + 1.0,
+                    tint(colour, al(255.0)),
+                );
+            }
+        }
+    }
+
+    // Act I: a spark gathers light from the whole sky.
+    let gather = span(u, 8.0, 16.0);
+    if gather > 0.0 {
+        let size = 2.0 + 10.0 * gather * gather * (1.0 - span(u, 16.0, 17.0));
+        fill(
+            ui,
+            cx - size / 2.0,
+            cube_cy - size / 2.0,
+            size,
+            size,
+            tint(0xffffff, al(255.0 * (1.0 - span(u, 16.0, 17.0)))),
+        );
+    }
+    for i in 0..48 {
+        let t = span(u, 8.0 + noise(i, 0x33) * 4.0, 16.5);
+        if t <= 0.0 || t >= 1.0 {
+            continue;
+        }
+        let e = t * t;
+        let (sx, sy) = (w * noise(i, 0x11), h * 0.7 * noise(i, 0x22));
+        let colour = mix(accent, 0xffffff, noise(i, 0x19) * 0.6);
+        fill(
+            ui,
+            (sx + (cx - sx) * e).floor(),
+            (sy + (cube_cy - sy) * e).floor(),
+            3.0,
+            3.0,
+            tint(colour, al(210.0 * (t * std::f32::consts::PI).sin())),
+        );
+    }
+
+    // Glow behind the cube grows with its charge.
+    let appear = span(u, 12.0, 34.0);
+    let charge = span(u, 34.0, 52.0);
+    let pulse = (u * 2.6).sin() * 0.5 + 0.5;
+    if appear > 0.0 {
+        for k in 0..5 {
+            let r = 50.0 + k as f32 * 26.0 + 8.0 * pulse + 30.0 * charge;
+            notched(
+                ui,
+                cx - r * 1.5,
+                cube_cy - r * 0.75,
+                r * 3.0,
+                r * 1.5,
+                8.0,
+                tint(
+                    accent,
+                    al((15.0 - k as f32 * 2.6) * (appear + charge * 1.4)),
+                ),
+            );
+        }
+    }
+
+    // Act II and onwards: the cube, built from 196 pixels that fly in.
+    let strike = u - 52.0;
+    let bolt_mix = if strike >= 0.0 {
+        (1.0 - span(u, 52.0, 57.0)).max(charge * pulse * 0.7)
+    } else {
+        charge * pulse * 0.7
+    };
+    let breathe = 1.0 + 0.015 * (u * 1.7).sin() * span(u, 32.0, 36.0);
+    let s = lay.px * breathe;
+    let (x0, y0) = (cx - 7.0 * s, cube_cy - 7.0 * s);
+    for (row, line) in BLOCK_ART.iter().enumerate() {
+        for (col, ch) in line.bytes().enumerate() {
+            let k = (row * 14 + col) as i32;
+            let begin = 15.0 + noise(k, 0x61) * 13.0;
+            let t = span(u, begin, begin + 3.0);
+            if t <= 0.0 {
+                continue;
+            }
+            let e = ease_out(t);
+            let (tx, ty) = (x0 + col as f32 * s, y0 + row as f32 * s);
+            let (ox, oy) = (
+                cx + (noise(k, 0x62) - 0.5) * w * 1.4,
+                cube_cy + (noise(k, 0x63) - 0.5) * h * 1.2,
+            );
+            let landed = span(u, begin + 3.0, begin + 3.6);
+            let base = match ch {
+                b'O' => 0x120a24,
+                b'T' => 0xb48cff,
+                b'L' => 0x6a3fd0,
+                b'R' => 0x3d2390,
+                b'Y' => mix(0xffd84a, 0xffffff, bolt_mix),
+                _ => continue,
+            };
+            let spark = if t >= 1.0 { 0.8 * (1.0 - landed) } else { 0.0 };
+            fill(
+                ui,
+                ox + (tx - ox) * e,
+                oy + (ty - oy) * e,
+                s + 0.5,
+                s + 0.5,
+                tint(mix(base, 0xffffff, spark), al(255.0 * (t * 3.0).min(1.0))),
+            );
+        }
+    }
+
+    // Act III: rings leave the charging cube, flare beams cross it.
+    for r in 0..6 {
+        let t = span(u, 36.0 + r as f32 * 2.6, 36.0 + r as f32 * 2.6 + 2.8);
+        if t > 0.0 && t < 1.0 && u < 52.0 {
+            let half = 14.0 * lay.px * (0.5 + t);
+            let a = al(70.0 * (1.0 - t));
+            let c = tint(accent, a);
+            fill(ui, cx - half, cube_cy - half, half * 2.0, 2.0, c);
+            fill(ui, cx - half, cube_cy + half, half * 2.0, 2.0, c);
+            fill(ui, cx - half, cube_cy - half, 2.0, half * 2.0, c);
+            fill(ui, cx + half, cube_cy - half, 2.0, half * 2.0 + 2.0, c);
+        }
+    }
+    let flare = span(u, 44.0, 52.0) * (1.0 - span(u, 55.0, 60.0));
+    if flare > 0.0 {
+        fill(
+            ui,
+            cx - w * 0.45 * flare,
+            cube_cy - 1.0,
+            w * 0.9 * flare,
+            2.0,
+            tint(0xffffff, al(110.0 * flare)),
+        );
+        fill(
+            ui,
+            cx - 1.0,
+            cube_cy - h * 0.3 * flare,
+            2.0,
+            h * 0.6 * flare,
+            tint(0xffffff, al(90.0 * flare)),
+        );
+    }
+    // The strike: shockwaves, a burst of sparks and a flash of the whole sky.
+    if strike >= 0.0 {
+        for r in 0..2 {
+            let t = span(u, 52.0 + r as f32 * 0.4, 54.8 + r as f32 * 0.4);
+            if t > 0.0 && t < 1.0 {
+                let half = w * 0.7 * ease_out(t) + 10.0;
+                let c = tint(0xffffff, al(150.0 * (1.0 - t)));
+                fill(ui, cx - half, cube_cy - half * 0.6, half * 2.0, 4.0, c);
+                fill(ui, cx - half, cube_cy + half * 0.6, half * 2.0, 4.0, c);
+                fill(ui, cx - half, cube_cy - half * 0.6, 4.0, half * 1.2, c);
+                fill(
+                    ui,
+                    cx + half,
+                    cube_cy - half * 0.6,
+                    4.0,
+                    half * 1.2 + 4.0,
+                    c,
+                );
+            }
+        }
+        let burst = span(u, 52.0, 58.0);
+        if burst < 1.0 {
+            for i in 0..70 {
+                let ang = noise(i, 0x81) * tau;
+                let speed = 80.0 + 240.0 * noise(i, 0x82);
+                let tt = burst * 6.0;
+                let colour = [accent, 0xffd84a, 0xffffff][(i % 3) as usize];
+                fill(
+                    ui,
+                    cx + ang.cos() * speed * ease_out(burst),
+                    cube_cy + ang.sin() * speed * ease_out(burst) + 40.0 * tt * tt,
+                    3.0,
+                    3.0,
+                    tint(colour, al(230.0 * (1.0 - burst))),
+                );
+            }
+        }
+        let flash = (1.0 - span(u, 52.0, 53.8)).powi(2);
+        if flash > 0.0 {
+            fill(ui, 0.0, 0.0, w, h, tint(0xffffff, al(235.0 * flash)));
+        }
+    }
+
+    // Act IV: the title builds letter by letter, a light sweeps it often.
+    let p = lay.title_p;
+    let adv = 6.0 * p;
+    let tw = block_width(INTRO_TITLE, p);
+    let tx = (w - tw) / 2.0 + dx;
+    for (i, ch) in INTRO_TITLE.chars().enumerate() {
+        let start = 56.5 + i as f32 * 0.12;
+        let t = ease_out(span(u, start, start + 0.8));
+        if t <= 0.0 || ch == ' ' {
+            continue;
+        }
+        let x = tx + i as f32 * adv;
+        let y = lay.title_y + dy + (1.0 - t) * 16.0;
+        let c = ch.to_string();
+        block_text(
+            ui,
+            &c,
+            x + p * 0.5,
+            y + p * 0.5,
+            p,
+            tint(accent, al(210.0 * t)),
+        );
+        block_text(ui, &c, x, y, p, tint(0xffffff, al(255.0 * t)));
+    }
+    for start in [66.0, 78.0, 90.0, 102.0] {
+        let sweep = span(u, start, start + 1.4);
+        if sweep > 0.0 && sweep < 1.0 {
+            let x = tx - 20.0 + (tw + 40.0) * sweep;
+            let (a, b) = (x.max(tx), (x + 16.0).min(tx + tw));
+            if b > a {
+                fill(
+                    ui,
+                    a,
+                    lay.title_y + dy,
+                    b - a,
+                    7.0 * p,
+                    tint(0xffffff, al(90.0 * (sweep * std::f32::consts::PI).sin())),
+                );
+            }
+        }
+    }
+    let line = ease_out(span(u, 64.0, 67.0));
+    if line > 0.0 {
+        let lw = tw * line;
+        fill(
+            ui,
+            cx - lw / 2.0,
+            lay.title_y + 7.0 * p + 7.0 + dy,
+            lw,
+            2.0,
+            tint(accent, al(230.0)),
+        );
+    }
+    let sub = span(u, 67.0, 70.0);
+    if sub > 0.0 {
+        let sx = (w - block_width(INTRO_SUB, lay.sub_p)) / 2.0 + dx;
+        block_text(
+            ui,
+            INTRO_SUB,
+            sx,
+            lay.sub_y + dy + (1.0 - sub) * 8.0,
+            lay.sub_p,
+            tint(mix(accent, 0xffffff, 0.55), al(255.0 * sub)),
+        );
+    }
+
+    // Act V: feature lines, one after another.
+    for (k, text) in INTRO_FEATURES.iter().enumerate() {
+        let local = u - (84.0 + k as f32 * 4.4);
+        if !(0.0..4.4).contains(&local) {
+            continue;
+        }
+        let env = span(local, 0.0, 0.6) * (1.0 - span(local, 3.8, 4.4));
+        let fx = (w - block_width(text, lay.sub_p)) / 2.0;
+        block_text(
+            ui,
+            text,
+            fx,
+            lay.feature_y + (1.0 - span(local, 0.0, 0.6)) * 6.0,
+            lay.sub_p,
+            tint(0xffffff, al(255.0 * env)),
+        );
+        let bw = block_width(text, lay.sub_p) * env;
+        fill(
+            ui,
+            cx - bw / 2.0,
+            lay.feature_y + 7.0 * lay.sub_p + 5.0,
+            bw,
+            1.5,
+            tint(accent, al(200.0 * env)),
+        );
+    }
+
+    // Act VI: a soft flash, then sparks rise through the finale.
+    let soft = 1.0 - span(u, 106.0, 107.6);
+    if u >= 106.0 && soft > 0.0 {
+        fill(ui, 0.0, 0.0, w, h, tint(0xffffff, al(90.0 * soft * soft)));
+    }
+    let fin = span(u, 106.0, 108.0);
+    if fin > 0.0 {
+        for i in 0..50 {
+            let t = ((u - 106.0) * (0.05 + 0.04 * noise(i, 0x91)) + noise(i, 0x92)).fract();
+            let x = w * noise(i, 0x93) + 12.0 * (u * 0.8 + i as f32).sin();
+            let colour = [0xffd84a, 0xffffff, accent][(i % 3) as usize];
+            fill(
+                ui,
+                x.floor(),
+                (h * (1.0 - t)).floor(),
+                3.0,
+                3.0,
+                tint(colour, al(200.0 * fin * (t * std::f32::consts::PI).sin())),
+            );
+        }
+    }
+    // Cinematic bars slide in at the start and a credit line closes the film.
+    let bar = h * 0.07 * (1.0 - ease_out(span(u, 0.0, 6.0)) * 0.35) * (1.0 - span(u, 100.0, 108.0));
+    if bar > 0.5 {
+        fill(ui, 0.0, 0.0, w, bar, tint(0x000000, al(255.0)));
+        fill(ui, 0.0, h - bar, w, bar, tint(0x000000, al(255.0)));
+    }
+    let credit = span(u, 84.0, 88.0) * (1.0 - span(u, 112.0, 117.0));
+    if credit > 0.0 && SONG_PLAYING.load(std::sync::atomic::Ordering::Relaxed) {
+        let line = "MUSIC  NO BATIDAO - ZXKAI  VIA MG PLAYS";
+        let mut p = (lay.sub_p * 0.5).max(1.0);
+        while p > 1.0 && block_width(line, p) > w * 0.92 {
+            p -= 0.5;
+        }
+        let cxw = (w - block_width(line, p)) / 2.0;
+        block_text(
+            ui,
+            line,
+            cxw,
+            h - bar - 12.0 * p - 6.0,
+            p,
+            tint(0xffffff, al(190.0 * credit)),
+        );
+    }
+    let _ = lay.below;
+}
+
+/// The blocky Minecraft meadow of the film and its destruction (scene time `u`, 0..120 s).
+fn draw_world(ui: &mut Ui, w: f32, h: f32, u: f32, g: f32) {
+    let appear = span(u, 3.0, 9.0);
+    let gone = span(u, 52.0, 59.0);
+    if appear <= 0.0 || gone >= 1.0 {
+        return;
+    }
+    let al = |v: f32| ((v * g).clamp(0.0, 255.0)) as u32;
+    let bs = (w / 18.0).clamp(14.0, 44.0).floor();
+    let cols = (w / bs).ceil() as i32 + 1;
+    let ground_y = (h * 0.74 / bs).floor() * bs;
+    let rows = ((h - ground_y) / bs).ceil() as i32 + 1;
+    let charge = span(u, 40.0, 52.0);
+    let s = (u - 52.0).max(0.0); // scene seconds since the strike
+    let gravity = h * 0.05;
+    let block = |ui: &mut Ui, k: i32, x: f32, y: f32, base: u32, lit: u32| {
+        let mut ox = 0.0;
+        let mut oy = 0.0;
+        let mut alpha = appear * (1.0 - span(s, 4.0, 7.0));
+        if charge > 0.0 && s <= 0.0 {
+            ox += charge * 2.5 * (u * 37.0 + k as f32).sin();
+            oy += charge * 2.5 * (u * 41.0 + k as f32 * 1.7).cos();
+        }
+        if s > 0.0 {
+            let delay = noise(k, 0x41) * 0.7 + (x - w / 2.0).abs() / w * 0.8;
+            let tau = (s - delay).max(0.0);
+            let vy = -h * 0.12 * (0.4 + noise(k, 0x42));
+            ox += (noise(k, 0x43) - 0.5) * w * 0.22 * tau;
+            oy += vy * tau + 0.5 * gravity * tau * tau;
+            if tau == 0.0 {
+                alpha = appear;
+            }
+        }
+        let a = al(255.0 * alpha);
+        if a == 0 {
+            return;
+        }
+        let flash = if s > 0.0 {
+            (1.0 - span(s, 0.0, 1.2)) * 0.8
+        } else {
+            0.0
+        };
+        fill(
+            ui,
+            (x + ox).floor(),
+            (y + oy).floor(),
+            bs,
+            bs,
+            tint(mix(base, 0xffffff, flash), a),
+        );
+        fill(
+            ui,
+            (x + ox).floor(),
+            (y + oy).floor(),
+            bs,
+            (bs * 0.22).max(2.0),
+            tint(mix(lit, 0xffffff, flash), a),
+        );
+        fill(
+            ui,
+            (x + ox).floor(),
+            (y + oy).floor(),
+            2.0,
+            bs,
+            tint(0x000000, a / 6),
+        );
+    };
+    for c in 0..cols {
+        let top_up = if noise(c, 0x31) > 0.72 { 1.0 } else { 0.0 };
+        let x = c as f32 * bs;
+        // Ground: a grass row then dirt down to the bottom.
+        for r in 0..rows {
+            let k = c * 64 + r;
+            let y = ground_y - top_up * bs + r as f32 * bs;
+            let (base, lit) = if r == 0 {
+                (0x4f9e3a, 0x7ccf5c)
+            } else if noise(k, 0x32) > 0.8 {
+                (0x6e6e72, 0x8d8d92)
+            } else {
+                (0x8a5a2b, 0xa4743c)
+            };
+            block(ui, k, x, y, base, lit);
+        }
+        // Some columns carry a tree: trunk and a crown of leaves.
+        if noise(c, 0x44) > 0.86 && c % 3 == 0 {
+            let top = ground_y - top_up * bs;
+            for t in 1..=3 {
+                block(
+                    ui,
+                    c * 64 + 20 + t,
+                    x,
+                    top - t as f32 * bs,
+                    0x6b4a26,
+                    0x8a6434,
+                );
+            }
+            for dx in -1..=1 {
+                for dy in 0..2 {
+                    block(
+                        ui,
+                        c * 64 + 30 + dx * 3 + dy,
+                        x + dx as f32 * bs,
+                        top - (4 + dy) as f32 * bs,
+                        0x2f7d32,
+                        0x4fae4c,
+                    );
+                }
+            }
+        }
+    }
+    // Cracks spread over the ground while the strike charges.
+    if charge > 0.0 && s <= 0.0 {
+        for i in 0..24 {
+            let shown = span(charge, noise(i, 0x35) * 0.8, 0.9);
+            if shown <= 0.0 {
+                continue;
+            }
+            let x = w * noise(i, 0x36);
+            let len = (h - ground_y) * 0.6 * shown;
+            let y = ground_y + (h - ground_y) * 0.1 * noise(i, 0x37);
+            fill(
+                ui,
+                x.floor(),
+                y.floor(),
+                2.0,
+                len,
+                tint(0xffe9a0, al(200.0 * appear)),
+            );
+            fill(
+                ui,
+                x.floor(),
+                (y + len).floor(),
+                len * 0.4,
+                2.0,
+                tint(0xffe9a0, al(160.0 * appear)),
+            );
+        }
+    }
+    // Dust and embers rise from the ruin.
+    if s > 0.0 {
+        let dust = 1.0 - span(s, 0.0, 8.0);
+        for i in 0..40 {
+            let x = w * noise(i, 0x38);
+            let t = ((s * 0.25) + noise(i, 0x39)).fract();
+            fill(
+                ui,
+                x.floor(),
+                (ground_y + bs - t * h * 0.5).floor(),
+                4.0,
+                4.0,
+                tint(
+                    if i % 2 == 0 { 0xffb347 } else { 0x9a9aa0 },
+                    al(150.0 * dust * (1.0 - t)),
+                ),
+            );
+        }
+    }
+}
+
 /// One frame of the BLOCK Launcher intro at `t` seconds (0..=INTRO_SECS = the length of the
 /// music). The same pixel-art world as before (sky, clouds, hills, stars, aurora, the app
 /// icon, the title), now as one continuous film timed to the music's beats:
@@ -1239,7 +1875,8 @@ fn draw_cube(ui: &mut Ui, cx: f32, cy: f32, s: f32, alpha: u32) {
 /// 28-33 s  BLOCK LAUNCHER zooms in with a soft glow; subtitle follows
 /// 33-36 s  the black hole closes
 /// 35.5-41  a glow flash and the whole scene dissolves into the real main menu
-fn intro_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool) {
+#[allow(dead_code)]
+fn cinematic_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool) {
     let lay = intro_layout(w, h);
     let tau = std::f32::consts::TAU;
     let end_fade = if fade_out {
@@ -1707,7 +2344,7 @@ fn intro_scene(ui: &mut Ui, w: f32, h: f32, t: f32, accent: u32, fade_out: bool)
 /// (`short` is kept for the callers; the return trip plays the full intro too.)
 pub fn launcher_intro(ui: &mut Ui, w: f32, h: f32, elapsed: f32, short: bool, accent: u32) -> bool {
     let total = if short { INTRO_RETURN_SECS } else { INTRO_SECS };
-    intro_scene(ui, w, h, elapsed.min(total), accent, true);
+    film_scene(ui, w, h, elapsed.min(total) * SCENE_SPEED, accent, true);
     elapsed >= total
 }
 
@@ -1801,7 +2438,7 @@ pub fn launch_overlay(
     accent: u32,
 ) {
     // Pressing Play starts the game directly: a still title frame and the bar, no intro.
-    intro_scene(ui, w, h, 32.0, accent, false);
+    film_scene(ui, w, h, 80.0, accent, false);
     // The bar sits at the bottom, over a dark strip so it reads on the landscape.
     let below = h - 66.0;
     let fade = span(elapsed, 1.0, 3.0);
@@ -2009,8 +2646,8 @@ mod tests {
             return;
         };
         let times = [
-            1.0f32, 5.0, 9.0, 11.5, 14.0, 17.0, 19.5, 22.0, 24.0, 26.5, 29.5, 32.0, 34.5, 36.0,
-            37.5, 39.5,
+            2.0f32, 5.0, 8.0, 11.0, 14.0, 16.5, 17.5, 18.0, 18.4, 19.0, 20.0, 22.0, 25.0, 30.0,
+            36.0, 40.0,
         ];
         let (sw, sh) = (480usize, 216usize);
         let atlas = HudAtlas::build(std::path::Path::new("/nonexistent/volt-test")).unwrap();
@@ -2019,7 +2656,7 @@ mod tests {
             let mut batch = HudBatch::new([1600, 720]);
             let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
             let (w, h) = (ui.w, ui.h);
-            intro_scene(&mut ui, w, h, t, GOLD, true);
+            film_scene(&mut ui, w, h, t * SCENE_SPEED, GOLD, true);
             let verts = ui.batch_mut().vertices.clone();
             let ext_w = verts.iter().map(|v| v.pos[0]).fold(1.0f32, f32::max);
             let ext_h = verts.iter().map(|v| v.pos[1]).fold(1.0f32, f32::max);

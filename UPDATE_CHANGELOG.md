@@ -2,6 +2,13 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (o): the original intro is back, now with the Minecraft world being destroyed
+
+- The original BLOCK intro (night sky, the cube built from flying pixels, lightning strike, dawn, title, feature lines) is the intro again, still exactly 41 s and synced so the strike lands where the music gets loud (about 17.8 s). The cinematic black-hole intro stays in the code (`cinematic_scene`) but is not used.
+- New: a blocky Minecraft meadow (grass, dirt, stone, trees) sits at the bottom. While the strike charges the ground shakes and glowing cracks spread; at the strike every block is flung apart, tumbles and falls away with dust and embers, and the dawn landscape rises where the world stood.
+- Sky and cube colours now come out as designed (night navy, purple cube, orange dawn): the old colour mixer swapped red and blue.
+- Music, Intro Link gate, SKIP button and credit line unchanged.
+
 ## Update 2026-12-20 (n): intro fix - no black box, black hole bursts with the title
 
 - The app icon had an opaque dark square background that showed as a big black box behind the logo: it is now transparent (`app_icon.png` rebuilt from `launcher_icon.png`, only the cube and bolt remain).
