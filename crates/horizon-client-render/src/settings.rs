@@ -724,6 +724,8 @@ impl Settings {
 /// One option instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opt {
+    /// Optifine-style Animations switch (water, lava, fire, portal textures), last in Video.
+    Animations,
     Fov,
     RenderDistance,
     SimulationDistance,

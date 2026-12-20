@@ -100,37 +100,7 @@ pub fn set_low_detail(on: bool) {
     LOW_DETAIL.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 fn low_detail() -> bool {
-    LOW_DETAIL.load(std::sync::atomic::Ordering::Relaxed) || bare_bones()
-}
-static BARE_BONES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// The built-in "Bare Bones" texture pack (a launcher setting): every block texture is
-/// flattened to its own average colour at 16 px with its transparency kept, and animated
-/// textures stay still. It is made from the textures the player's game already has (nothing
-/// is shipped), so it needs no extra storage and the least GPU and RAM.
-pub fn set_bare_bones(on: bool) {
-    BARE_BONES.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-pub fn bare_bones() -> bool {
-    BARE_BONES.load(std::sync::atomic::Ordering::Relaxed)
-}
-/// Replace the colour of every texel by the average colour of the opaque texels (alpha kept).
-pub(crate) fn flatten_frame(frame: &mut [u8]) {
-    let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
-    for px in frame.chunks_exact(4) {
-        if px[3] > 8 {
-            r += u64::from(px[0]);
-            g += u64::from(px[1]);
-            b += u64::from(px[2]);
-            n += 1;
-        }
-    }
-    if n == 0 {
-        return;
-    }
-    let avg = [(r / n) as u8, (g / n) as u8, (b / n) as u8];
-    for px in frame.chunks_exact_mut(4) {
-        px[..3].copy_from_slice(&avg);
-    }
+    LOW_DETAIL.load(std::sync::atomic::Ordering::Relaxed)
 }
 /// Edge length of vanilla's block textures: the smallest array layer.
 pub const SPRITE_SIZE: u32 = 16;
@@ -228,13 +198,7 @@ impl Sprites {
         for (from, frames, initial) in &self.native {
             let frames: Arc<Vec<Vec<u8>>> =
                 Arc::new(frames.iter().map(|f| resample(f, *from, size)).collect());
-            if bare_bones() {
-                let mut flat = frames[*initial].clone();
-                flatten_frame(&mut flat);
-                self.pixels.extend_from_slice(&flat);
-            } else {
-                self.pixels.extend_from_slice(&frames[*initial]);
-            }
+            self.pixels.extend_from_slice(&frames[*initial]);
             resized.push(frames);
         }
         for animation in &mut self.animations {
@@ -711,24 +675,5 @@ mod tests {
         let stepped = test_clip(16, 0, r#"{"frametime":4}"#);
         assert_eq!(stepped.blend(1), blend(0, 0, 0));
         assert_eq!(stepped.blend(5), blend(1, 1, 0));
-    }
-}
-
-#[cfg(test)]
-mod bare_bones_tests {
-    use super::flatten_frame;
-
-    #[test]
-    fn flattening_keeps_transparency_and_averages_colour() {
-        let mut frame = vec![
-            200, 0, 0, 255, //
-            0, 0, 200, 255, //
-            9, 9, 9, 0, //
-            100, 100, 100, 255,
-        ];
-        flatten_frame(&mut frame);
-        assert_eq!(&frame[0..4], &[100, 33, 100, 255]);
-        assert_eq!(frame[11], 0, "transparent texel stays transparent");
-        assert_eq!(&frame[12..15], &[100, 33, 100]);
     }
 }

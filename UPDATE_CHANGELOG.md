@@ -2,6 +2,15 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (q): corrections to the performance build
+
+- **Mob and player animations are back** exactly as vanilla (view bobbing too). They were switched off by mistake in update p.
+- **New "Animations" switch**, the last row of Options > Video Settings (Optifine style): it turns the animated textures (water, lava, fire, portal and similar) off and on. It uses the existing Animated Textures setting, so nothing is duplicated. Mobs, players and blocks keep their own animation.
+- **Bare Bones pack removed.** Textures are the default ones again (the Settings switch and the Resource Packs chip are gone).
+- **LOD Distance** (the Distant-Horizons-like setting) now stops at **32 chunks** and goes up **one chunk at a time** (0 = off, 1, 2 ... 32). The old 64..1024 steps are gone; saved values above 32 are clamped to 32; the "Distant horizon LOD boost" auto value is capped at 32 as well.
+- Particles: all visible particles stay off on Android (including TNT blast smoke); the block marker stays.
+- 60 s memory cleanup and the 8 / 12 chunk view-distance cap for 1-1.5 GB / up to 2.5 GB phones from update p are kept.
+
 ## Update 2026-12-20 (p): performance build for 1 GB / 2 GB phones
 
 Audit result: the engine already had a large optimisation system (Volt Boost presets incl. Low-RAM Rescue, entity/item/block-entity caps, tick ranges, chunk upload caps, frustum priority meshing, cave occlusion, smart frame pacer, thermal guard, memory saver). Nothing was duplicated; the changes below tighten it for Android.

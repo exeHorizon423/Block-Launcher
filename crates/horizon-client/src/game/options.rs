@@ -459,8 +459,7 @@ impl Game<'_> {
             r.fullbright = s.extras.fullbright;
             r.improved_transparency = s.improved_transparency;
             r.set_present_mode(s.vsync, s.horizon.present_mode);
-            r.animated_textures =
-                s.horizon.animated_textures && !horizon_client::mobs::anim::animations_off();
+            r.animated_textures = s.horizon.animated_textures;
             r.animation_step_ticks = if s.extras.anim_throttle { 2 } else { 1 };
             r.active_anim_cull = s.extras.active_anim_cull;
             r.fast_translucency = s.extras.fast_translucency;

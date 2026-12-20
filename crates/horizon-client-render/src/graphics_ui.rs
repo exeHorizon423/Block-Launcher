@@ -401,7 +401,7 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         s_h(
                             H::LodDistance,
                             Medium,
-                            "Coarse distant terrain in local worlds. Integrated GPUs stop at 128 chunks.",
+                            "Coarse distant terrain in local worlds. Stops at 32 chunks; raise it one chunk at a time.",
                         ),
                         s_h(H::FarDetail, Medium, far_desc),
                     ],
@@ -705,7 +705,8 @@ impl H {
         let g = &mut s.horizon;
         match self {
             H::LodDistance => {
-                g.lod_distance = step(&[0, 64, 128, 256, 512, 1024], g.lod_distance, back)
+                let all: Vec<u32> = (0..=crate::graphics::MAX_LOD_DISTANCE).collect();
+                g.lod_distance = step(&all, g.lod_distance, back)
             }
             H::FarDetail => {
                 g.far_detail = step(&[FarDetail::Full, FarDetail::Reduced], g.far_detail, back)

@@ -15094,7 +15094,7 @@ impl Game<'_> {
         let reduced = g.far_detail == horizon_client::graphics::FarDetail::Reduced
             || self.settings.extras.distant_lod_boost;
         if self.settings.extras.distant_lod_boost && g.lod_distance == 0 {
-            let auto_lod = ((self.settings.render_distance.max(4) as u32) * 2).clamp(16, 48);
+            let auto_lod = ((self.settings.render_distance.max(4) as u32) * 2).clamp(16, 32);
             return (auto_lod, true);
         }
         if g.lod_distance > 0 {

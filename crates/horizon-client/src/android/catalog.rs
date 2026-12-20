@@ -107,16 +107,9 @@ pub struct Config {
     /// Animated textures frozen and big pack textures sampled down: more FPS on weak phones.
     #[serde(default)]
     pub low_detail_textures: bool,
-    /// The built-in Bare Bones texture pack (flat, lightest textures); on by default.
-    #[serde(default = "default_bare_bones")]
-    pub bare_bones_pack: bool,
     /// The BLOCK intro sound (synthesised); on by default.
     #[serde(default = "default_intro_sound")]
     pub intro_sound: bool,
-}
-
-fn default_bare_bones() -> bool {
-    true
 }
 
 fn default_intro_sound() -> bool {
@@ -137,7 +130,6 @@ impl Default for Config {
             play_seconds: 0, last_played: 0, session_mark: 0,
             custom_vulkan_driver: None, custom_vulkan_driver_name: None,
             low_detail_textures: false,
-            bare_bones_pack: true,
             intro_sound: true,
         }
     }

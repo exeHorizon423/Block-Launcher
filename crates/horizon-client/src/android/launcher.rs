@@ -229,7 +229,6 @@ impl Launcher {
             catalog.config.renderer.graphics_api(),
         );
         horizon_client::sprites::set_low_detail(catalog.config.low_detail_textures);
-        horizon_client::sprites::set_bare_bones(catalog.config.bare_bones_pack);
         let bg_setup_pending = !home.join(pages::BACKGROUND_SETUP_MARKER).exists();
         let edition_notice_pending = !home.join(pages::EDITION_NOTICE_MARKER).exists();
         let update_check_rx = Some(crate::volt_updater::spawn_startup_check(home.clone()));
