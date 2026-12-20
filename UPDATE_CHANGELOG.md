@@ -2,6 +2,13 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-20 (s): intro only on a fresh launch, MCPE controls
+
+- **Intro:** returning from a game to the launcher no longer replays the intro (it was re-armed on every return). It plays only when the launcher is opened fresh.
+- **MCPE controls:** Launcher > Controls now has two buttons, **Java Controls** and **MCPE Controls**. MCPE is the earlier Pocket Edition style stock layout (joystick on the left, attack / use / jump / sneak / inventory cluster on the right, hotbar on top), restored from the layout the engine already shipped; Java is the current Pojav-style default. The choice is saved per profile and kept on restart; the active layout is shown at the top of the tab. The Control Editor can still edit either.
+- Not copied from any website: the layout is the engine's own earlier stock layout, so it may differ in small details from Mojang's Pocket Edition. Unverified against the real MCPE layout.
+- Android-only UI code compiles on CI only; not run on a phone.
+
 ## Update 2026-12-20 (r): Video Settings restructured (Performance / Shader Packs / Vibrations)
 
 All changes are inside the game's own Options > Video Settings, not the launcher UI.

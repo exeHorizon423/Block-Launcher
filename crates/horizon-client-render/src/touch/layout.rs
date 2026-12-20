@@ -92,6 +92,8 @@ impl Control {
     }
 }
 pub const MAX_CUSTOM_BUTTONS: usize = 256;
+/// The name of the Pocket Edition style layout (see `Settings::mcpe_default`).
+pub const MCPE_NAME: &str = "MCPE Controls";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportedMeta {
@@ -332,6 +334,23 @@ impl Settings {
             Self::load_profile(std::path::Path::new("horizon-touch.json"))
         }
     }
+    /// The Minecraft Pocket Edition style controls: the stock three-layer
+    /// layout (joystick left, attack / use / jump / sneak / inventory cluster on
+    /// the right, hotbar on top). Marked as "MCPE Controls" so a saved copy is
+    /// kept instead of being replaced by the Java Edition default.
+    pub fn mcpe_default() -> Self {
+        let mut s = Self::default();
+        s.imported_from = Some(ImportedMeta {
+            name: MCPE_NAME.into(),
+            format: "MCPE".into(),
+            buttons: 0,
+            drawers: 0,
+            has_joystick: true,
+            distinct: 0,
+        });
+        s
+    }
+
     /// Pojav's stock `default.json` (Java Edition style), imported 1:1.
     pub fn java_default() -> Self {
         let bytes = include_bytes!("fixtures/pojav-default.json");
@@ -644,5 +663,20 @@ mod tests {
             [0.55, 0.43]
         );
         std::fs::remove_file(file).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod mcpe_tests {
+    use super::*;
+    #[test]
+    fn mcpe_layout_is_kept_when_loaded_from_a_profile() {
+        let dir = std::env::temp_dir().join(format!("block-mcpe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("horizon-touch.json");
+        Settings::mcpe_default().save_to(&path).unwrap();
+        let loaded = Settings::load_from(&path);
+        assert_eq!(loaded.imported_from.map(|m| m.name), Some(MCPE_NAME.into()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

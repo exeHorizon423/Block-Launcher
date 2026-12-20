@@ -357,7 +357,8 @@ impl Launcher {
         self.pending_focus = None;
         self.pending_play = false;
         self.launch_anim = None;
-        self.intro = Some((None, true));
+        // Coming back from a game never replays the intro; only a fresh launch does.
+        self.intro = None;
         self.pending_activate = None;
         self.pending_escape = false;
         self.transition_guard_until = None;

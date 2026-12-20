@@ -223,6 +223,8 @@ pub(crate) enum Action {
     DeleteControlPreset(usize),
     ApplyControlsAllProfiles,
     ResetControls,
+    /// Controls tab: apply the Java Edition (false) or Pocket Edition (true) layout.
+    ControlStyle(bool),
     /// Nudge one Mouse-page value by one step (negative goes down).
     MouseStep(MouseField, i8),
     ImportVulkanDriver,
@@ -3222,7 +3224,7 @@ impl DrawCtx<'_> {
     fn draw_controls_page(&mut self, ui: &mut Ui, area: [f32; 4], compact: bool) {
         let [cx, cy, cw, ch] = area;
         let pad_x = if compact { 10.0 } else { 16.0 };
-        let hero_h = 178.0;
+        let hero_h = 210.0;
         let row_h = 52.0;
         let head_h = 30.0;
         let presets = self.catalog.control_presets.clone();
@@ -3240,6 +3242,9 @@ impl DrawCtx<'_> {
         ui.border(cx, y, cw, hero_h, 14.0, theme::BORDER_CRIMSON());
         ui.text(Face::LauncherMedium, 19.0, cx + pad_x + 6.0, y + 12.0, theme::TEXT(), "Controls");
         let active_line = match &self.catalog.active_controls {
+            Some(m) if m.name == horizon_client::touch::layout::MCPE_NAME => {
+                "Active: MCPE (Pocket Edition) controls".to_owned()
+            }
             Some(m) => format!("Active: {} ({}) - {} buttons", m.name, m.format, m.buttons),
             None => "Active: Volt Default touch controls".to_owned(),
         };
@@ -3299,6 +3304,31 @@ impl DrawCtx<'_> {
         let add_act = Action::Studio(super::controls_studio::StudioAction::OpenWithKeyboard);
         self.list_targets.push((add_rect, add_act));
         styled_button(ui, self.targets, add_rect, "Add Custom Key Button", add_act, BtnStyle::CrimsonOutline, true);
+        // The fourth row: Java Edition controls or Pocket Edition (MCPE) controls.
+        let style_w = (cw - pad_x * 2.0 - 6.0) / 2.0;
+        let mcpe_active = self
+            .catalog
+            .active_controls
+            .as_ref()
+            .is_some_and(|m| m.name == horizon_client::touch::layout::MCPE_NAME);
+        let style_btns: [([f32; 4], &str, Action, BtnStyle); 2] = [
+            (
+                [cx + pad_x, btn_y + 94.0, style_w, 26.0],
+                "Java Controls",
+                Action::ControlStyle(false),
+                if mcpe_active { BtnStyle::Secondary } else { BtnStyle::Primary },
+            ),
+            (
+                [cx + pad_x + style_w + 6.0, btn_y + 94.0, style_w, 26.0],
+                "MCPE Controls",
+                Action::ControlStyle(true),
+                if mcpe_active { BtnStyle::Primary } else { BtnStyle::Secondary },
+            ),
+        ];
+        for (rect, label, action, style) in style_btns {
+            self.list_targets.push((rect, action));
+            styled_button(ui, self.targets, rect, label, action, style, true);
+        }
         y += hero_h + 12.0;
 
         // ---- Saved layouts (named) ----
@@ -6457,6 +6487,26 @@ impl Launcher {
                         self.catalog.status = "Mouse setting saved.".to_owned();
                     }
                     Err(e) => self.catalog.status = format!("Save failed: {e}"),
+                }
+            }
+            Some(Action::ControlStyle(mcpe)) => {
+                self.chooser = None;
+                let profile_home = self.catalog.config.game_home(&self.home);
+                let layout = if mcpe {
+                    horizon_client::touch::layout::Settings::mcpe_default()
+                } else {
+                    horizon_client::touch::layout::Settings::java_default()
+                };
+                match horizon_client::touch::import::apply_to_profile(&profile_home, &layout) {
+                    Ok(()) => {
+                        self.catalog.refresh_controls(&self.home);
+                        self.catalog.status = format!(
+                            "{} applied for Profile {}.",
+                            if mcpe { "MCPE (Pocket Edition) controls" } else { "Java controls" },
+                            self.catalog.config.profile
+                        );
+                    }
+                    Err(e) => self.catalog.status = format!("Could not apply controls: {e}"),
                 }
             }
             Some(Action::ResetControls) => {
