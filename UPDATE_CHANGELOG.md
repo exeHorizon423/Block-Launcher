@@ -2,6 +2,14 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-21 (v): menu design switch, fit, Sodium dark UI check
+
+- **Settings > Menu design: New / Classic.** New (default) shows your menu picture on the home screen and, dimmed, behind every other page. Classic brings back the old home and the old wallpaper. A wallpaper you picked yourself still wins over the new backdrop. Saved in the launcher config.
+- **Fit:** the menu picture is shown whole and centred; on screens wider than 16:9 it is enlarged by up to 8% (cropping at most 4% of the top and bottom, the buttons stay inside) so it fills more of the screen, and the darkened side copy shows only in the bars that remain on very wide screens.
+- **The other pages were not redrawn** with new plates: they use the new backdrop and your accent colour, the controls themselves are the launcher's own.
+- **Sodium dark UI:** not added. Sodium's own GitHub (CaffeineMC) has no dark-UI pack, the sandbox cannot reach Modrinth (blocked), and a GitHub search found no pack. Sodium's menu is Java code and cannot be patched into this Rust engine. A Modrinth resource pack edits Mojang's GUI textures, which the repo must not hold; you could still install one yourself through the in-game Resource Packs screen. Compatibility with 26.3: Unverified.
+- Android-only code compiles on CI only; not run on a phone.
+
 ## Update 2026-12-20 (u): your picture is the main menu
 
 - The picture you sent is now the launcher's main menu itself (`menu-art.jpg`, 1280x720, bundled). It is drawn whole (never cropped) and centred; on screens wider than 16:9 the side bars show a darkened copy of it. Tap areas sit exactly over its buttons: Worlds, Mods, Shaders, Controls, Accounts, Import ZIP on the left; Settings, Resource Packs, Virtual Mouse, Intro Link, About on the right.

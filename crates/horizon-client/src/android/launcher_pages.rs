@@ -115,6 +115,8 @@ pub(crate) enum Action {
     HomeTab(HomeTab),
     ToggleAppearance,
     ToggleLiquid,
+    /// Settings: switch between the new menu design and the classic one.
+    ToggleDesign,
     LowDetailTextures,
     IntroSound,
     CycleAccent,
@@ -3457,7 +3459,8 @@ impl DrawCtx<'_> {
             _ => "Built-in Supporter".to_owned(),
         };
 
-        let left_items: [(&str, String, Action, Option<bool>, bool); 14] = [
+        let left_items: [(&str, String, Action, Option<bool>, bool); 15] = [
+            ("Menu design", if c.new_design { "New" } else { "Classic" }.to_owned(), Action::ToggleDesign, None, false),
             ("Rift gate", if c.launcher_liquid { "Shown" } else { "Hidden" }.to_owned(), Action::ToggleLiquid, None, false),
             ("World sky", if c.launcher_dark { "Night" } else { "Dusk" }.to_owned(), Action::ToggleAppearance, None, false),
             ("Accent color", format!("#{:06X}", c.launcher_accent), Action::CycleAccent, None, false),
@@ -4101,6 +4104,7 @@ impl DrawCtx<'_> {
         };
 
         let left_items: Vec<(&str, String, Action, Option<bool>, bool)> = vec![
+            ("Menu design", if c.new_design { "New" } else { "Classic" }.to_owned(), Action::ToggleDesign, None, false),
             (
                 "Rendering engine",
                 c.renderer.label().to_owned(),
@@ -5695,7 +5699,7 @@ impl Launcher {
                 )
             };
             MENU_ART_RECT.with(|c| c.set(None));
-            if home_screen {
+            if home_screen && self.catalog.config.new_design {
                 static MENU: std::sync::OnceLock<Source> = std::sync::OnceLock::new();
                 let src = MENU.get_or_init(|| Source::Bytes(MENU_ART.to_vec()));
                 if let Some(photo) = self.photos.get("menu-art", src, Fit::Menu) {
@@ -5708,7 +5712,10 @@ impl Launcher {
                         (full_w - bw) / 2.0, (full_h - bh) / 2.0, bw, bh, 255);
                     ui.rounded(0.0, 0.0, full_w, full_h, 0.0,
                         horizon_client::ui_theme::color::hex(0x07050d, 200));
-                    let fit = (full_w / cw as f32).min(full_h / ch as f32);
+                    // Fit the whole picture; a wide screen may crop up to 4% top and bottom
+                    // so the picture fills more of it (the buttons stay inside).
+                    let contain = (full_w / cw as f32).min(full_h / ch as f32);
+                    let fit = contain * (bg / contain).clamp(1.0, 1.08);
                     let (dw, dh) = (cw as f32 * fit, ch as f32 * fit);
                     let (dx, dy) = ((full_w - dw) / 2.0, (full_h - dh) / 2.0);
                     ui.draw_dynamic_rgba(30, photo.hash, cw, ch, &photo.rgba, dx, dy, dw, dh, 255);
@@ -5717,6 +5724,19 @@ impl Launcher {
             }
             if MENU_ART_RECT.with(|c| c.get()).is_some() {
                 // The menu picture already covers the surface.
+            } else if self.catalog.config.new_design && !custom.is_file() {
+                // New design: every other page sits over the same picture, dimmed.
+                static MENU2: std::sync::OnceLock<Source> = std::sync::OnceLock::new();
+                let src = MENU2.get_or_init(|| Source::Bytes(MENU_ART.to_vec()));
+                if let Some(photo) = self.photos.get("menu-art", src, Fit::Menu) {
+                    let (cw, ch) = Fit::Menu.canvas();
+                    let cover = (full_w / cw as f32).max(full_h / ch as f32);
+                    let (dw, dh) = (cw as f32 * cover, ch as f32 * cover);
+                    ui.draw_dynamic_rgba(30, photo.hash, cw, ch, &photo.rgba,
+                        (full_w - dw) / 2.0, (full_h - dh) / 2.0, dw, dh, 255);
+                    ui.rounded(0.0, 0.0, full_w, full_h, 0.0,
+                        horizon_client::ui_theme::color::hex(0x07050d, 190));
+                }
             } else if let Some(photo) = self.photos.get(&key, source, Fit::Wallpaper) {
                 let (cw, ch) = Fit::Wallpaper.canvas();
                 // Cover the surface with 7% to spare for the parallax shift.
@@ -6249,6 +6269,10 @@ impl Launcher {
         match action {
             Some(Action::ToggleAppearance) => {
                 self.catalog.config.launcher_dark = !self.catalog.config.launcher_dark;
+                self.catalog.config.save(&self.home)?;
+            }
+            Some(Action::ToggleDesign) => {
+                self.catalog.config.new_design = !self.catalog.config.new_design;
                 self.catalog.config.save(&self.home)?;
             }
             Some(Action::ToggleLiquid) => {
