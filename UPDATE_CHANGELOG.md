@@ -2,6 +2,14 @@
 
 Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
 
+## Update 2026-12-21 (w): Animations switch (off by default), mob eyes, final tidy
+
+- **Video Settings > Animations** (new, the very last entry, after Vibrations): **OFF by default**. OFF = mobs and players hold their rest pose (heads still turn to look) and animated textures (water, lava, fire, portal) stay on one frame. ON = every animation comes back exactly as before. Saved as `voltAnimations` in the extras file; applied at start and when changed.
+- **Mob eyes fixed (cause found in code, not yet seen on a phone):** Low-detail textures (switched on automatically for weak phones and after the OpenGL ES fallback) sampled every texture layer down to 16 px, and the mob skins share that array, so eyes and faces were erased. The limit is now 64 px (the size of a vanilla mob skin). Low-detail still stops texture animations and shrinks big resource-pack textures, but mob eyes stay. If your eyes are still missing after this build, tell me which mobs.
+- Optimisation: with Animations off by default, no mob or player pose maths and no texture re-uploads run per frame; particles stay off on Android; memory trim every 60 s; view-distance cap by RAM (all from update p).
+- Tests: structure test updated (Animations last, Vibrations before it). Failing tests that already failed before: two GPU tests (no GPU in the sandbox) and the shield/brush pose tests.
+- Not run on a phone; Android-only code compiles on CI only.
+
 ## Update 2026-12-21 (v): menu design switch, fit, Sodium dark UI check
 
 - **Settings > Menu design: New / Classic.** New (default) shows your menu picture on the home screen and, dimmed, behind every other page. Classic brings back the old home and the old wallpaper. A wallpaper you picked yourself still wins over the new backdrop. Saved in the launcher config.

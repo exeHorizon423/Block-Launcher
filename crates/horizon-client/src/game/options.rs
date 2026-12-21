@@ -454,12 +454,13 @@ impl Game<'_> {
         }
         let effective_drs = self.extras.effective_drs_scale();
         let s = &self.settings;
+        horizon_client::mobs::anim::set_animations_off(!s.extras.animations);
         if let Some(r) = self.renderer.as_mut() {
             r.gamma = s.gamma;
             r.fullbright = s.extras.fullbright;
             r.improved_transparency = s.improved_transparency;
             r.set_present_mode(s.vsync, s.horizon.present_mode);
-            r.animated_textures = s.horizon.animated_textures;
+            r.animated_textures = s.horizon.animated_textures && s.extras.animations;
             r.animation_step_ticks = if s.extras.anim_throttle { 2 } else { 1 };
             r.active_anim_cull = s.extras.active_anim_cull;
             r.fast_translucency = s.extras.fast_translucency;

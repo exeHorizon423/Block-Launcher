@@ -36,12 +36,15 @@ pub enum Page {
     Info,
     /// The Volt shader controls and the external shader packs (moved here from FPS Setting).
     ShaderPacks,
-    /// The independent Vibrations switch: always the last entry of Video Settings.
+    /// The independent Vibrations switch.
     Vibrations,
+    /// The Animations switch (mob and player animations, animated textures): always the last
+    /// entry of Video Settings, off by default.
+    Animations,
 }
 
 impl Page {
-    pub const ALL: [Page; 8] = [
+    pub const ALL: [Page; 9] = [
         Page::General,
         Page::Quality,
         Page::Performance,
@@ -50,6 +53,7 @@ impl Page {
         Page::Info,
         Page::ShaderPacks,
         Page::Vibrations,
+        Page::Animations,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -62,6 +66,7 @@ impl Page {
             Page::Info => "Informative",
             Page::ShaderPacks => "Shader Packs",
             Page::Vibrations => "Vibrations",
+            Page::Animations => "Animations",
         }
     }
 
@@ -79,6 +84,7 @@ impl Page {
             Page::Info => "Dynamic Lights and Full Bright. They only change your own screen.",
             Page::ShaderPacks => "Volt Shaders, their tuning and external shader packs.",
             Page::Vibrations => "Turns the phone and controller vibration feedback on or off.",
+            Page::Animations => "Mob and player animations and animated textures. Off by default.",
         }
     }
 
@@ -218,7 +224,7 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
         }
     }
     pages.push((Page::ShaderPacks, volt(volt_settings_ui::shader_groups())));
-    // Vibrations stays the very last entry: one independent switch.
+    // Vibrations is one independent switch; Animations comes last of all.
     pages.push((
         Page::Vibrations,
         vec![(
@@ -227,6 +233,17 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                 item: Item::Vanilla(Opt::PadVibration),
                 cost: Cost::None,
                 text: "ON: phone and controller vibration (hits, block breaking, explosions). OFF: none.",
+            }],
+        )],
+    ));
+    pages.push((
+        Page::Animations,
+        vec![(
+            "Animations",
+            vec![Setting {
+                item: Item::Vanilla(Opt::Animations),
+                cost: Cost::None,
+                text: "OFF (default): mobs and players hold still and textures such as water and fire stay on one frame. ON: all animations come back.",
             }],
         )],
     ));
@@ -889,6 +906,7 @@ impl Item {
             Item::Vanilla(Opt::CutoutLeaves) => s.cutout_leaves,
             Item::Vanilla(Opt::ImprovedTransparency) => s.improved_transparency,
             Item::Vanilla(Opt::PadVibration) => s.controller.vibration,
+            Item::Vanilla(Opt::Animations) => s.extras.animations,
             Item::Volt(kind) => return volt_settings_ui::entry_switch(kind, s),
             _ => return None,
         })
@@ -908,6 +926,9 @@ impl Item {
                 "Full Detail Distance",
                 lang::tr("%s chunks", &[&s.render_distance]),
             ),
+            Item::Vanilla(Opt::Animations) => {
+                labelled("Animations", if s.extras.animations { "ON" } else { "OFF" })
+            }
             Item::Vanilla(Opt::PadVibration) => labelled(
                 "Vibrations",
                 if s.controller.vibration { "ON" } else { "OFF" },
@@ -949,34 +970,36 @@ impl Item {
     }
 
     fn touched(self, s: &mut Settings) {
-        let presetless = matches!(self, Item::Volt(_) | Item::Vanilla(Opt::PadVibration))
-            || matches!(
-                self,
-                Item::Horizon(
-                    H::Preset
-                        | H::Overlay
-                        | H::Pacing
-                        | H::PresentMode
-                        | H::Workers
-                        | H::BatteryMode
-                        | H::GraphicsApi
-                        | H::DynamicLights
-                        | H::Fullbright
-                ) | Item::Vanilla(
-                    Opt::GuiScale
-                        | Opt::Fullscreen
-                        | Opt::Vsync
-                        | Opt::MaxFps
-                        | Opt::Fov
-                        | Opt::Gamma
-                        | Opt::InactivityFps
-                        | Opt::ViewBobbing
-                        | Opt::ChunkFade
-                        | Opt::Vignette
-                        | Opt::Autosave
-                        | Opt::AttackIndicator
-                )
-            );
+        let presetless = matches!(
+            self,
+            Item::Volt(_) | Item::Vanilla(Opt::PadVibration | Opt::Animations)
+        ) || matches!(
+            self,
+            Item::Horizon(
+                H::Preset
+                    | H::Overlay
+                    | H::Pacing
+                    | H::PresentMode
+                    | H::Workers
+                    | H::BatteryMode
+                    | H::GraphicsApi
+                    | H::DynamicLights
+                    | H::Fullbright
+            ) | Item::Vanilla(
+                Opt::GuiScale
+                    | Opt::Fullscreen
+                    | Opt::Vsync
+                    | Opt::MaxFps
+                    | Opt::Fov
+                    | Opt::Gamma
+                    | Opt::InactivityFps
+                    | Opt::ViewBobbing
+                    | Opt::ChunkFade
+                    | Opt::Vignette
+                    | Opt::Autosave
+                    | Opt::AttackIndicator
+            )
+        );
         if !presetless {
             s.horizon.preset = Preset::Custom;
         }
@@ -2101,7 +2124,8 @@ mod tests {
     #[test]
     fn video_settings_layout_has_performance_shaders_and_last_vibrations() {
         let all = Page::ALL;
-        assert_eq!(all.last(), Some(&Page::Vibrations));
+        assert_eq!(all.last(), Some(&Page::Animations));
+        assert_eq!(all[all.len() - 2], Page::Vibrations);
         assert!(all.contains(&Page::ShaderPacks));
         let groups = page_groups();
         let perf = groups

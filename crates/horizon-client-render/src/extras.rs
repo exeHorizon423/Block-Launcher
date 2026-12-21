@@ -188,6 +188,9 @@ pub struct Extras {
     pub particle_budget: ParticleBudget,
     pub chaos_particle_shield: bool,
     pub anim_throttle: bool,
+    /// Video Settings > Animations: mob and player model animations and animated textures.
+    /// Off by default.
+    pub animations: bool,
     pub glint_mode: GlintTrimMode,
     pub auto_drs: AutoDrsMode,
     pub dynamic_fps: DynamicIdleFps,
@@ -334,6 +337,7 @@ impl Default for Extras {
             particle_budget: ParticleBudget::Vanilla16k,
             chaos_particle_shield: false,
             anim_throttle: false,
+            animations: false,
             glint_mode: GlintTrimMode::Full,
             auto_drs: AutoDrsMode::Off,
             dynamic_fps: DynamicIdleFps::Off,
@@ -585,6 +589,7 @@ impl Extras {
                 }
                 "voltChaosShield" => e.chaos_particle_shield = flag(e.chaos_particle_shield),
                 "voltAnimThrottle" => e.anim_throttle = flag(e.anim_throttle),
+                "voltAnimations" => e.animations = flag(e.animations),
                 "voltGlintMode" => {
                     if let Some(v) = GlintTrimMode::parse(value) {
                         e.glint_mode = v;
@@ -1191,6 +1196,7 @@ impl Extras {
         push("voltParticleBudget", self.particle_budget.as_str());
         push("voltChaosShield", bool_text(self.chaos_particle_shield));
         push("voltAnimThrottle", bool_text(self.anim_throttle));
+        push("voltAnimations", bool_text(self.animations));
         push("voltGlintMode", self.glint_mode.as_str());
         push("voltAutoDrs", self.auto_drs.as_str());
         push("voltDynamicFps", self.dynamic_fps.as_str());

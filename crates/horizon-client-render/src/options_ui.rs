@@ -922,7 +922,7 @@ impl Opt {
             Opt::Autosave => on_off(s.autosave_indicator),
             Opt::CutoutLeaves => on_off(s.cutout_leaves),
             Opt::ImprovedTransparency => on_off(s.improved_transparency),
-            Opt::Animations => on_off(s.horizon.animated_textures),
+            Opt::Animations => on_off(s.extras.animations),
             Opt::AttackIndicator => tr([
                 "options.off",
                 "options.attack.crosshair",
@@ -1405,7 +1405,7 @@ impl Opt {
             Opt::Autosave => s.autosave_indicator = !s.autosave_indicator,
             Opt::CutoutLeaves => s.cutout_leaves = !s.cutout_leaves,
             Opt::ImprovedTransparency => s.improved_transparency = !s.improved_transparency,
-            Opt::Animations => s.horizon.animated_textures = !s.horizon.animated_textures,
+            Opt::Animations => s.extras.animations = !s.extras.animations,
             Opt::AttackIndicator => s.attack_indicator = next(s.attack_indicator, 3),
             Opt::InactivityFps => {
                 s.inactivity_fps_limit = if s.inactivity_fps_limit == "afk" {
