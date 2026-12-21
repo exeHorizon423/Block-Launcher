@@ -9,10 +9,6 @@
   <img src="docs/screenshots/01-main-menu.png" width="100%" alt="BLOCK Launcher main menu">
 </p>
 
-> **Status:** active development. The newest features listed below are built from the branch
-> [`arena/voice-chat-menu`](../../tree/arena/voice-chat-menu); this branch carries the project page.
-> Everything here was built by CI; it is tested on real phones by the maintainer, not on every device.
-
 ## Highlights
 
 - **One-tap main menu.** The big button reads **Download** until the game is installed, shows live progress while it installs, and becomes **Play** afterwards.
