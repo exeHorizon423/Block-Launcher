@@ -5,12 +5,12 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId providers.gradleProperty('appId').getOrElse('ae.net.Voltlauncher')
-        // The rolling debug channel is a separate app: its own icon label, so
-        // testers can keep it next to the stable launcher without confusion.
-        manifestPlaceholders = [appLabel: providers.gradleProperty('appId').getOrElse('ae.net.Voltlauncher') == 'ae.net.Voltlauncher.debug' ? 'Volt Bypass UI Debug' : 'VOLT Bypass UI']
+        // Same visible name for every channel; the applicationId (unchanged) is what
+        // keeps the rolling channel a separate app and lets updates install over it.
+        manifestPlaceholders = [appLabel: 'Block Launcher']
         minSdk providers.gradleProperty('minSdk').getOrElse('28').toInteger()
         targetSdk 35
-        versionCode providers.gradleProperty('versionCode').orElse(providers.environmentVariable('VOLT_VERSION_CODE')).getOrElse('34').toInteger()
+        versionCode providers.gradleProperty('versionCode').orElse(providers.environmentVariable('VOLT_VERSION_CODE')).getOrElse('35').toInteger()
         versionName '1.2.1'
         ndk { abiFilters providers.gradleProperty('abi').get() }
     }

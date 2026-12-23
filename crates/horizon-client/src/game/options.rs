@@ -88,31 +88,6 @@ impl Game<'_> {
     pub(super) fn shader_packs_dir() -> std::path::PathBuf {
         Self::options_path().with_file_name(horizon_client::shader_pack_list::DIR)
     }
-    /// This instance's saved replays, newest first, for the Volt Replay
-    /// page's in-game watch list (the recorder writes next to the
-    /// options file too: the working directory is the game home).
-    pub(super) fn scan_replay_list() -> Vec<horizon_client::settings::ReplayListEntry> {
-        horizon_client::replay::list(&Self::options_path().with_file_name("replays"))
-            .into_iter()
-            .map(|m| horizon_client::settings::ReplayListEntry {
-                title: if m.server.is_empty() {
-                    m.file_name.clone()
-                } else {
-                    m.server.clone()
-                },
-                line: if m.name.is_empty() {
-                    horizon_client::replay::format_time(m.duration_ms)
-                } else {
-                    format!(
-                        "{} - {}",
-                        horizon_client::replay::format_time(m.duration_ms),
-                        m.name
-                    )
-                },
-                path: m.path,
-            })
-            .collect()
-    }
     pub(super) fn gui_size(&self) -> (f32, f32) {
         let size = self
             .renderer
@@ -354,31 +329,6 @@ impl Game<'_> {
                 Event::WaypointAction(idx) => {
                     self.execute_waypoint_action(idx);
                 }
-                Event::ListReplays => {
-                    self.settings.replays = Self::scan_replay_list();
-                }
-                Event::WatchReplay(i) => {
-                    if let Some(entry) = self.settings.replays.get(i) {
-                        let path = entry.path.clone();
-                        // Leave whatever is open first; the pending entry
-                        // starts playback once the session has closed (a
-                        // local world's save finishes before `pending_entry`
-                        // is looked at again).
-                        if self.remote.is_some() {
-                            self.leave_server(None)?;
-                        } else if self.title.is_none() {
-                            self.close_world()?;
-                        }
-                        self.pending_entry = Some(super::PendingWorldEntry::Replay { path });
-                        // Close the options like `Event::Close`, back to
-                        // the title screen under the loading overlay.
-                        self.settings.save(&Self::options_path());
-                        self.options_to_game = false;
-                        self.options_to_world_options = false;
-                        self.screen = Screen::Playing;
-                        self.dragging = false;
-                    }
-                }
                 Event::Close if self.ui.options.resource_error.is_some() => {}
                 Event::Close => {
                     self.settings.save(&Self::options_path());
@@ -482,6 +432,20 @@ impl Game<'_> {
     }
     /// Settings that Horizon applies beyond render distance, volume and GUI scale.
     pub(super) fn apply_ui_settings(&mut self) {
+        // Phones with 1-2 GB of RAM keep the view distance inside what their memory can hold
+        // (8 chunks up to 1.5 GB, 12 up to 2.5 GB); chunks beyond it are never loaded.
+        if cfg!(target_os = "android") {
+            static CAP: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+            let cap = *CAP.get_or_init(|| {
+                match horizon_client::extras::detect_total_ram_mib().unwrap_or(0) {
+                    0 => 32,
+                    ..=1536 => 8,
+                    ..=2560 => 12,
+                    _ => 32,
+                }
+            });
+            self.settings.render_distance = self.settings.render_distance.min(cap);
+        }
         self.apply_fullscreen();
         if self.settings.extras.auto_drs == horizon_client::volt_features::AutoDrsMode::Off
             && !self.settings.extras.thermal_guard
@@ -490,12 +454,13 @@ impl Game<'_> {
         }
         let effective_drs = self.extras.effective_drs_scale();
         let s = &self.settings;
+        horizon_client::mobs::anim::set_animations_off(!s.extras.animations);
         if let Some(r) = self.renderer.as_mut() {
             r.gamma = s.gamma;
             r.fullbright = s.extras.fullbright;
             r.improved_transparency = s.improved_transparency;
             r.set_present_mode(s.vsync, s.horizon.present_mode);
-            r.animated_textures = s.horizon.animated_textures;
+            r.animated_textures = s.horizon.animated_textures && s.extras.animations;
             r.animation_step_ticks = if s.extras.anim_throttle { 2 } else { 1 };
             r.active_anim_cull = s.extras.active_anim_cull;
             r.fast_translucency = s.extras.fast_translucency;
@@ -624,10 +589,10 @@ impl Game<'_> {
         } else {
             "-"
         };
-        let battery = self
-            .settings
-            .horizon
-            .battery_limit(limit, self.title.is_none(), self.focused);
+        let battery =
+            self.settings
+                .horizon
+                .battery_limit(limit, self.title.is_none(), self.focused);
         if battery < limit {
             reason = "BATTERY";
         }
@@ -656,9 +621,8 @@ impl Game<'_> {
                     }
                     limit = limit.min(cap);
                 }
-            } else if idle_ms > 45_000 && self.replay_control().is_none() {
-                // AFK drop, except while a replay plays: watching is
-                // hands-off by nature.
+            } else if idle_ms > 45_000 {
+                // AFK drop.
                 if cap < limit {
                     reason = "IDLE-AFK";
                 }
@@ -688,9 +652,7 @@ impl Game<'_> {
                     reason = "UNFOCUSED";
                 }
                 limit = limit.min(cap);
-            } else if now_ms.saturating_sub(latest_input_ms) > 35_000
-                && self.replay_control().is_none()
-            {
+            } else if now_ms.saturating_sub(latest_input_ms) > 35_000 {
                 if cap.max(15) < limit {
                     reason = "DYNFPS-MOD";
                 }

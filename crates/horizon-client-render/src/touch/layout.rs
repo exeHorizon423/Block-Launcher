@@ -92,6 +92,8 @@ impl Control {
     }
 }
 pub const MAX_CUSTOM_BUTTONS: usize = 256;
+/// The name of the Pocket Edition style layout (see `Settings::mcpe_default`).
+pub const MCPE_NAME: &str = "MCPE Controls";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportedMeta {
@@ -188,6 +190,9 @@ pub struct Settings {
     pub contextual_interact: bool,
     pub left_handed: bool,
     pub sprint_with_joystick: bool,
+    /// Joystick mode "Auto Sprint + Lock": pushed all the way forward it locks, and the
+    /// character keeps sprinting forward until the lock is tapped.
+    pub auto_sprint_lock: bool,
     pub swap_jump_sneak: bool,
     pub sensitivity: f32,
     pub sensitivity_horizontal: f32,
@@ -284,6 +289,7 @@ impl Default for Settings {
             contextual_interact: false,
             left_handed: false,
             sprint_with_joystick: false,
+            auto_sprint_lock: false,
             swap_jump_sneak: false,
             sensitivity: 1.0,
             sensitivity_horizontal: 1.0,
@@ -315,9 +321,67 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    /// The saved layout in the working directory, or the Java Edition
+    /// default when the player has not customised anything.
     pub fn load() -> Self {
-        Self::load_from(std::path::Path::new("horizon-touch.json"))
+        // The unit tests of the button logic start from the plain default.
+        #[cfg(test)]
+        {
+            Self::load_from(std::path::Path::new("horizon-touch.json"))
+        }
+        #[cfg(not(test))]
+        {
+            Self::load_profile(std::path::Path::new("horizon-touch.json"))
+        }
     }
+    /// The Minecraft Pocket Edition style controls: the stock three-layer
+    /// layout (joystick left, attack / use / jump / sneak / inventory cluster on
+    /// the right, hotbar on top). Marked as "MCPE Controls" so a saved copy is
+    /// kept instead of being replaced by the Java Edition default.
+    pub fn mcpe_default() -> Self {
+        let mut s = Self::default();
+        s.imported_from = Some(ImportedMeta {
+            name: MCPE_NAME.into(),
+            format: "MCPE".into(),
+            buttons: 0,
+            drawers: 0,
+            has_joystick: true,
+            distinct: 0,
+        });
+        s
+    }
+
+    /// Pojav's stock `default.json` (Java Edition style), imported 1:1.
+    pub fn java_default() -> Self {
+        let bytes = include_bytes!("fixtures/pojav-default.json");
+        match super::import::import_bytes(bytes, "Java Edition Default") {
+            Ok(mut imported) => {
+                imported.settings.imported_from = Some(ImportedMeta {
+                    name: "Java Edition Default".into(),
+                    ..imported.meta
+                });
+                imported.settings
+            }
+            Err(_) => Self::default(),
+        }
+    }
+
+    /// A profile's controls: the layout the player saved (in the Control
+    /// Editor or imported), or the Java Edition default. A file that holds
+    /// neither imported nor custom controls is an old stock layout from before
+    /// the Java Edition layout became the default, and is replaced by it.
+    pub fn load_profile(path: &std::path::Path) -> Self {
+        if !path.exists() {
+            return Self::java_default();
+        }
+        let saved = Self::load_from(path);
+        #[cfg(not(test))]
+        if saved.imported_from.is_none() && saved.custom_buttons.is_empty() {
+            return Self::java_default();
+        }
+        saved
+    }
+
     pub fn load_from(path: &std::path::Path) -> Self {
         let mut s: Self = std::fs::read(path)
             .ok()
@@ -481,6 +545,17 @@ pub fn contains([x, y, w, h]: [f32; 4], p: [f32; 2]) -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn missing_file_starts_from_the_java_edition_layout() {
+        let missing = std::path::Path::new("/nonexistent/horizon-touch.json");
+        let s = Settings::load_profile(missing);
+        assert_eq!(s.custom_buttons.len(), 16);
+        assert_eq!(
+            s.imported_from.as_ref().unwrap().name,
+            "Java Edition Default"
+        );
+    }
+
+    #[test]
     fn gyro_preferences_roundtrip_and_reject_bad_values() {
         let mut s = super::Settings::default();
         assert!(!s.gyroscope);
@@ -588,5 +663,20 @@ mod tests {
             [0.55, 0.43]
         );
         std::fs::remove_file(file).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod mcpe_tests {
+    use super::*;
+    #[test]
+    fn mcpe_layout_is_kept_when_loaded_from_a_profile() {
+        let dir = std::env::temp_dir().join(format!("block-mcpe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("horizon-touch.json");
+        Settings::mcpe_default().save_to(&path).unwrap();
+        let loaded = Settings::load_from(&path);
+        assert_eq!(loaded.imported_from.map(|m| m.name), Some(MCPE_NAME.into()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

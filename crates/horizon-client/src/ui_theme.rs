@@ -124,6 +124,7 @@ enum Key {
     /// A quarter disc (`false`) or a 1px quarter ring of this radius in pixels.
     Corner(u16, bool),
     VoltLogo,
+    AppIcon,
 }
 #[derive(Clone, Copy)]
 struct Cached {
@@ -278,10 +279,17 @@ impl Cache {
         self.upload_rgba(atlas, w, h, rgba)
     }
     fn volt_logo(&mut self, atlas: &HudAtlas) -> Option<Rect> {
-        if let Some(c) = self.entries.get(&Key::VoltLogo) {
+        self.png_image(atlas, Key::VoltLogo, include_bytes!("volt_logo.png"))
+    }
+    /// The real launcher app icon (the launcher's own icon, scaled to 192 px).
+    fn app_icon(&mut self, atlas: &HudAtlas) -> Option<Rect> {
+        self.png_image(atlas, Key::AppIcon, include_bytes!("app_icon.png"))
+    }
+    fn png_image(&mut self, atlas: &HudAtlas, key: Key, png_bytes: &'static [u8]) -> Option<Rect> {
+        if let Some(c) = self.entries.get(&key) {
             return c.rect;
         }
-        let mut decoder = png::Decoder::new(std::io::Cursor::new(include_bytes!("volt_logo.png")));
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
         decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
         let mut reader = decoder.read_info().ok()?;
         let mut bytes = vec![0; reader.output_buffer_size()?];
@@ -293,7 +301,7 @@ impl Cache {
         let rect = self.upload_rgba(atlas, info.width, info.height, bytes);
         if rect.is_some() {
             self.entries.insert(
-                Key::VoltLogo,
+                key,
                 Cached {
                     rect,
                     left: 0.0,
@@ -558,14 +566,30 @@ impl<'a> Ui<'a> {
         if self.blocky {
             // A two-step pixel frame with a lit top edge and a shaded base.
             let t = (1.5 * self.density).round().max(1.0);
-            let n = if r >= 1.0 { (2.0 * self.density).round() } else { 0.0 };
+            let n = if r >= 1.0 {
+                (2.0 * self.density).round()
+            } else {
+                0.0
+            };
             self.raw_fill(x0 + n, y0, x1 - n, y0 + t, color);
             self.raw_fill(x0 + n, y1 - t, x1 - n, y1, color);
             self.raw_fill(x0, y0 + n, x0 + t, y1 - n, color);
             self.raw_fill(x1 - t, y0 + n, x1, y1 - n, color);
             if y1 - y0 > 8.0 * t {
-                self.raw_fill(x0 + t, y0 + t, x1 - t, y0 + 2.0 * t, color::hex(0xcdb0ff, 38));
-                self.raw_fill(x0 + t, y1 - 3.0 * t, x1 - t, y1 - t, color::hex(0x000000, 80));
+                self.raw_fill(
+                    x0 + t,
+                    y0 + t,
+                    x1 - t,
+                    y0 + 2.0 * t,
+                    color::hex(0xcdb0ff, 38),
+                );
+                self.raw_fill(
+                    x0 + t,
+                    y1 - 3.0 * t,
+                    x1 - t,
+                    y1 - t,
+                    color::hex(0x000000, 80),
+                );
             }
             return;
         }
@@ -582,10 +606,16 @@ impl<'a> Ui<'a> {
         let Some(rect) = self.atlas.sprites.get(name).copied() else {
             return false;
         };
-        let (x0, y0, x1, y1) = (self.px_x(x), self.px_y(y), self.px_x(x + w), self.px_y(y + h));
+        let (x0, y0, x1, y1) = (
+            self.px_x(x),
+            self.px_y(y),
+            self.px_x(x + w),
+            self.px_y(y + h),
+        );
         if x1 > x0 && y1 > y0 {
             let s = self.scale;
-            self.batch.rect_uv(x0 / s, y0 / s, (x1 - x0) / s, (y1 - y0) / s, rect, u32::MAX);
+            self.batch
+                .rect_uv(x0 / s, y0 / s, (x1 - x0) / s, (y1 - y0) / s, rect, u32::MAX);
         }
         true
     }
@@ -611,6 +641,32 @@ impl<'a> Ui<'a> {
                 color::hex(0xFFFFFF, 255),
             );
         }
+    }
+
+    /// Draws the real app icon at `alpha` (0..=255). Returns false when it could not be
+    /// placed in the atlas, so the caller can draw something else.
+    pub fn app_icon(&mut self, x: f32, y: f32, w: f32, h: f32, alpha: u32) -> bool {
+        let Some(rect) = with_cache(self.atlas, |c| c.app_icon(self.atlas)) else {
+            return false;
+        };
+        let (x0, y0, x1, y1) = (
+            self.px_x(x),
+            self.px_y(y),
+            self.px_x(x + w),
+            self.px_y(y + h),
+        );
+        if x1 > x0 && y1 > y0 && alpha > 0 {
+            let s = self.scale;
+            self.batch.rect_uv(
+                x0 / s,
+                y0 / s,
+                (x1 - x0) / s,
+                (y1 - y0) / s,
+                rect,
+                color::hex(0xFFFFFF, alpha.min(255) as u8),
+            );
+        }
+        true
     }
 
     pub fn dynamic_rgba(

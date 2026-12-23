@@ -327,14 +327,23 @@ pub fn cache_dir() -> Option<std::path::PathBuf> {
     })
 }
 
+/// The app's private files folder (internal storage: not visible in a file manager).
+pub fn files_dir() -> Option<std::path::PathBuf> {
+    with_context(|env, activity| {
+        let file = env
+            .call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])?
+            .l()?;
+        let path = jni::objects::JString::from(
+            env.call_method(&file, "getAbsolutePath", "()Ljava/lang/String;", &[])?
+                .l()?,
+        );
+        let text: String = env.get_string(&path)?.into();
+        Ok(std::path::PathBuf::from(text))
+    })
+}
+
 pub fn open_repository() -> bool {
     open_url("https://github.com/exeHorizon423/Volt-launcher")
-}
-pub fn open_website() -> bool {
-    open_url("https://github.com/exeHorizon423/Volt-launcher#readme")
-}
-pub fn open_owner_page() -> bool {
-    open_url("https://github.com/entitybrian69-bit")
 }
 pub fn open_ely_register() -> bool {
     open_url("https://account.ely.by/register")
@@ -806,3 +815,4 @@ pub fn display_rotation() -> i32 {
     })
     .unwrap_or(0)
 }
+

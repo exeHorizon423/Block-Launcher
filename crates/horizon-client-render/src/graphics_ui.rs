@@ -13,6 +13,7 @@ use crate::{
     settings::{Opt, Settings},
     text::Text,
     ui,
+    volt_settings_ui::{self, VoltRowKind},
 };
 
 /// Compatibility entry level for `options_ui`.
@@ -32,15 +33,27 @@ pub enum Page {
     Performance,
     Advanced,
     Hdr,
+    Info,
+    /// The Volt shader controls and the external shader packs (moved here from FPS Setting).
+    ShaderPacks,
+    /// The independent Vibrations switch.
+    Vibrations,
+    /// The Animations switch (mob and player animations, animated textures): always the last
+    /// entry of Video Settings, off by default.
+    Animations,
 }
 
 impl Page {
-    pub const ALL: [Page; 5] = [
+    pub const ALL: [Page; 9] = [
         Page::General,
         Page::Quality,
         Page::Performance,
         Page::Advanced,
         Page::Hdr,
+        Page::Info,
+        Page::ShaderPacks,
+        Page::Vibrations,
+        Page::Animations,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -50,6 +63,10 @@ impl Page {
             Page::Performance => "Performance",
             Page::Advanced => "Advanced",
             Page::Hdr => "HDR",
+            Page::Info => "Informative",
+            Page::ShaderPacks => "Shader Packs",
+            Page::Vibrations => "Vibrations",
+            Page::Animations => "Animations",
         }
     }
 
@@ -57,9 +74,17 @@ impl Page {
         match self {
             Page::General => "Display, resolution, field of view, frame rate and camera comfort.",
             Page::Quality => "Terrain detail, lighting, clouds, weather, particles and filtering.",
-            Page::Performance => "Culling, chunk streaming, upload budgets and mobile power saving.",
-            Page::Advanced => "How frames reach the screen, anti-aliasing, and the performance overlay.",
+            Page::Performance => {
+                "Culling, chunk streaming, upload budgets and mobile power saving."
+            }
+            Page::Advanced => {
+                "How frames reach the screen, anti-aliasing, and the performance overlay."
+            }
             Page::Hdr => "High dynamic range peak brightness, paper white and black level.",
+            Page::Info => "Dynamic Lights and Full Bright. They only change your own screen.",
+            Page::ShaderPacks => "Volt Shaders, their tuning and external shader packs.",
+            Page::Vibrations => "Turns the phone and controller vibration feedback on or off.",
+            Page::Animations => "Mob and player animations and animated textures. Off by default.",
         }
     }
 
@@ -102,12 +127,16 @@ pub enum H {
     HdrUiBrightness,
     BatteryMode,
     GraphicsApi,
+    DynamicLights,
+    Fullbright,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Vanilla(Opt),
     Horizon(H),
+    /// An option that used to live on the Volt (FPS Setting) pages.
+    Volt(VoltRowKind),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -164,6 +193,64 @@ pub fn rows(level: Level) -> Vec<Row> {
 
 /// Full 5-page grouped definition matching Image 1 (`General`, `Quality`, `Performance`, `Advanced`, `HDR`).
 pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
+    let mut pages = base_page_groups();
+    let volt = |entries: Vec<(&'static str, Vec<volt_settings_ui::VoltEntry>)>| {
+        entries
+            .into_iter()
+            .map(|(name, list)| {
+                let settings: Vec<Setting> = list
+                    .into_iter()
+                    .map(|e| match e.kind {
+                        // Same setting as the Horizon rows: use the native control.
+                        VoltRowKind::Opt(o) => Setting {
+                            item: Item::Vanilla(o),
+                            cost: e.cost,
+                            text: e.desc,
+                        },
+                        kind => Setting {
+                            item: Item::Volt(kind),
+                            cost: e.cost,
+                            text: e.desc,
+                        },
+                    })
+                    .collect();
+                (name, settings)
+            })
+            .collect::<Vec<_>>()
+    };
+    for (page, groups) in pages.iter_mut() {
+        if *page == Page::Performance {
+            groups.extend(volt(volt_settings_ui::performance_groups()));
+        }
+    }
+    pages.push((Page::ShaderPacks, volt(volt_settings_ui::shader_groups())));
+    // Vibrations is one independent switch; Animations comes last of all.
+    pages.push((
+        Page::Vibrations,
+        vec![(
+            "Vibration feedback",
+            vec![Setting {
+                item: Item::Vanilla(Opt::PadVibration),
+                cost: Cost::None,
+                text: "ON: phone and controller vibration (hits, block breaking, explosions). OFF: none.",
+            }],
+        )],
+    ));
+    pages.push((
+        Page::Animations,
+        vec![(
+            "Animations",
+            vec![Setting {
+                item: Item::Vanilla(Opt::Animations),
+                cost: Cost::None,
+                text: "OFF (default): mobs and players hold still and textures such as water and fire stay on one frame. ON: all animations come back.",
+            }],
+        )],
+    ));
+    pages
+}
+
+fn base_page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
     use Cost::*;
     let far_desc = if crate::graphics::reduced_far_detail_suggested() {
         "Reduced draws far terrain coarser: faster on this integrated GPU."
@@ -224,7 +311,11 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                 (
                     "Display & Frame Rate",
                     vec![
-                        s_v(Opt::Fov, Low, "Field of view. Wider shows more terrain at once."),
+                        s_v(
+                            Opt::Fov,
+                            Low,
+                            "Field of view. Wider shows more terrain at once.",
+                        ),
                         s_v(
                             Opt::MaxFps,
                             None,
@@ -247,11 +338,31 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                 (
                     "View & Indicators",
                     vec![
-                        s_v(Opt::ViewBobbing, None, "Gentle camera sway while walking and sprinting."),
-                        s_v(Opt::ChunkFade, None, "Smoothly fades newly meshed chunks in."),
-                        s_v(Opt::Vignette, None, "Subtle darkening around screen corners."),
-                        s_v(Opt::AttackIndicator, None, "Shows melee recharge indicator at crosshair or hotbar."),
-                        s_v(Opt::Autosave, None, "Shows subtle indicator when local worlds autosave."),
+                        s_v(
+                            Opt::ViewBobbing,
+                            None,
+                            "Gentle camera sway while walking and sprinting.",
+                        ),
+                        s_v(
+                            Opt::ChunkFade,
+                            None,
+                            "Smoothly fades newly meshed chunks in.",
+                        ),
+                        s_v(
+                            Opt::Vignette,
+                            None,
+                            "Subtle darkening around screen corners.",
+                        ),
+                        s_v(
+                            Opt::AttackIndicator,
+                            None,
+                            "Shows melee recharge indicator at crosshair or hotbar.",
+                        ),
+                        s_v(
+                            Opt::Autosave,
+                            None,
+                            "Shows subtle indicator when local worlds autosave.",
+                        ),
                     ],
                 ),
             ],
@@ -272,8 +383,16 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             Low,
                             "Blends grass, foliage and water tints smoothly across biome borders.",
                         ),
-                        s_v(Opt::Clouds, Low, "Cloud rendering style: Off, Fast (2D) or Fancy (3D)."),
-                        s_v(Opt::CloudRange, Low, "How far horizon clouds extend, in chunks."),
+                        s_v(
+                            Opt::Clouds,
+                            Low,
+                            "Cloud rendering style: Off, Fast (2D) or Fancy (3D).",
+                        ),
+                        s_v(
+                            Opt::CloudRange,
+                            Low,
+                            "How far horizon clouds extend, in chunks.",
+                        ),
                         s_h(H::Sky, Low, "Draws sky dome, sun, moon and starfield."),
                         s_h(
                             H::Fog,
@@ -281,19 +400,31 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                             "Atmospheric distance fog. Turn off (No Fog) for crystal-clear horizons.",
                         ),
                         s_h(H::Weather, High, "Draws falling rain and snow particles."),
-                        s_v(Opt::WeatherRadius, Medium, "Radius of falling rain and snow around you."),
+                        s_v(
+                            Opt::WeatherRadius,
+                            Medium,
+                            "Radius of falling rain and snow around you.",
+                        ),
                     ],
                 ),
                 (
                     "Entities, Leaves & Textures",
                     vec![
-                        s_v(Opt::Particles, Medium, "Controls density of gameplay and ambient particles."),
+                        s_v(
+                            Opt::Particles,
+                            Medium,
+                            "Controls density of gameplay and ambient particles.",
+                        ),
                         s_v(
                             Opt::EntityDistance,
                             Medium,
                             "Maximum distance at which mobs, players and block-entities render.",
                         ),
-                        s_v(Opt::EntityShadows, Low, "Soft circular shadows beneath entities."),
+                        s_v(
+                            Opt::EntityShadows,
+                            Low,
+                            "Soft circular shadows beneath entities.",
+                        ),
                         s_v(
                             Opt::CutoutLeaves,
                             Medium,
@@ -347,7 +478,7 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         s_h(
                             H::LodDistance,
                             Medium,
-                            "Coarse distant terrain in local worlds. Integrated GPUs stop at 128 chunks.",
+                            "Coarse distant terrain in local worlds. Stops at 32 chunks; raise it one chunk at a time.",
                         ),
                         s_h(H::FarDetail, Medium, far_desc),
                     ],
@@ -382,12 +513,6 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         ),
                     ],
                 ),
-            ],
-        ),
-        (
-            Page::Advanced,
-            vec![
-                ("Frame Delivery", adv_system),
                 (
                     "Anti-Aliasing & Reconstruction",
                     vec![
@@ -403,6 +528,12 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         ),
                     ],
                 ),
+            ],
+        ),
+        (
+            Page::Advanced,
+            vec![
+                ("Frame Delivery", adv_system),
                 (
                     "Diagnostics",
                     vec![s_h(
@@ -451,6 +582,24 @@ pub fn page_groups() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                 ],
             )],
         ),
+        (
+            Page::Info,
+            vec![(
+                "Informative Settings",
+                vec![
+                    s_h(
+                        H::DynamicLights,
+                        Low,
+                        "Held torches, lanterns and fire light up what is around you. Drawn on your screen only; nothing is sent to a server.",
+                    ),
+                    s_h(
+                        H::Fullbright,
+                        None,
+                        "See dark places clearly. Drawn on your screen only; nothing is sent to a server.",
+                    ),
+                ],
+            )],
+        ),
     ]
 }
 
@@ -482,9 +631,7 @@ impl H {
                 Some(i as f32 / (UPLOAD_STEPS.len() - 1) as f32)
             }
             H::Workers => Some(g.workers as f32 / max_workers() as f32),
-            H::ResolutionScale => {
-                Some((g.resolution_scale.clamp(25, 200) as f32 - 25.0) / 175.0)
-            }
+            H::ResolutionScale => Some((g.resolution_scale.clamp(25, 200) as f32 - 25.0) / 175.0),
             H::HdrPaperWhite => Some(match g.hdr_paper_white {
                 0 => 0.0,
                 n => (n as f32 - 70.0) / 410.0,
@@ -578,6 +725,8 @@ impl H {
                 Text::literal("Shortcut: ").append(crate::keybinds::display_name(&g.hdr_key))
             }
             H::BatteryMode => labelled("Battery Mode", on_off(g.battery)),
+            H::DynamicLights => labelled("Dynamic Lights", on_off(s.extras.dynamic_lights)),
+            H::Fullbright => labelled("Full Bright", on_off(s.extras.fullbright)),
             H::GraphicsApi => labelled("Graphics API", g.api.label()),
             H::Overlay => labelled(
                 "Performance Overlay",
@@ -633,7 +782,8 @@ impl H {
         let g = &mut s.horizon;
         match self {
             H::LodDistance => {
-                g.lod_distance = step(&[0, 64, 128, 256, 512, 1024], g.lod_distance, back)
+                let all: Vec<u32> = (0..=crate::graphics::MAX_LOD_DISTANCE).collect();
+                g.lod_distance = step(&all, g.lod_distance, back)
             }
             H::FarDetail => {
                 g.far_detail = step(&[FarDetail::Full, FarDetail::Reduced], g.far_detail, back)
@@ -666,6 +816,30 @@ impl H {
             }
             H::Hdr => g.hdr = !g.hdr,
             H::BatteryMode => g.battery = !g.battery,
+            H::DynamicLights => {
+                let on = !s.extras.dynamic_lights;
+                crate::volt_mods::apply_mod_to_engine(
+                    crate::volt_mods::VoltModId::LambDynamicLights,
+                    on,
+                    &mut s.extras,
+                    &mut s.horizon,
+                );
+                s.extras
+                    .mod_catalog
+                    .set(crate::volt_mods::VoltModId::LambDynamicLights, on);
+            }
+            H::Fullbright => {
+                let on = !s.extras.fullbright;
+                crate::volt_mods::apply_mod_to_engine(
+                    crate::volt_mods::VoltModId::Fullbright,
+                    on,
+                    &mut s.extras,
+                    &mut s.horizon,
+                );
+                s.extras
+                    .mod_catalog
+                    .set(crate::volt_mods::VoltModId::Fullbright, on);
+            }
             H::GraphicsApi => {
                 if !cfg!(target_os = "android") {
                     g.api = step(GraphicsApi::choices(), g.api, back);
@@ -720,6 +894,8 @@ impl Item {
             Item::Horizon(H::AnimatedTextures) => g.animated_textures,
             Item::Horizon(H::Hdr) => g.hdr,
             Item::Horizon(H::BatteryMode) => g.battery,
+            Item::Horizon(H::DynamicLights) => s.extras.dynamic_lights,
+            Item::Horizon(H::Fullbright) => s.extras.fullbright,
             Item::Vanilla(Opt::ViewBobbing) => s.view_bobbing,
             Item::Vanilla(Opt::Vsync) => s.vsync,
             Item::Vanilla(Opt::Fullscreen) => s.fullscreen,
@@ -729,6 +905,9 @@ impl Item {
             Item::Vanilla(Opt::Autosave) => s.autosave_indicator,
             Item::Vanilla(Opt::CutoutLeaves) => s.cutout_leaves,
             Item::Vanilla(Opt::ImprovedTransparency) => s.improved_transparency,
+            Item::Vanilla(Opt::PadVibration) => s.controller.vibration,
+            Item::Vanilla(Opt::Animations) => s.extras.animations,
+            Item::Volt(kind) => return volt_settings_ui::entry_switch(kind, s),
             _ => return None,
         })
     }
@@ -737,6 +916,7 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.slider_position(s),
             Item::Horizon(h) => h.slider(s),
+            Item::Volt(_) => None,
         }
     }
 
@@ -746,8 +926,22 @@ impl Item {
                 "Full Detail Distance",
                 lang::tr("%s chunks", &[&s.render_distance]),
             ),
+            Item::Vanilla(Opt::Animations) => {
+                labelled("Animations", if s.extras.animations { "ON" } else { "OFF" })
+            }
+            Item::Vanilla(Opt::PadVibration) => labelled(
+                "Vibrations",
+                if s.controller.vibration { "ON" } else { "OFF" },
+            ),
             Item::Vanilla(o) => o.label(s),
             Item::Horizon(h) => h.label(s),
+            Item::Volt(kind) => {
+                let (name, value) = volt_settings_ui::entry_parts(kind, s, None);
+                match value {
+                    Some(v) => Text::literal(format!("{name}: {v}")),
+                    None => Text::literal(name),
+                }
+            }
         }
     }
 
@@ -758,6 +952,7 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.set_slider(s, v),
             Item::Horizon(h) => h.set_slider(s, v),
+            Item::Volt(_) => {}
         }
         self.touched(s);
     }
@@ -769,12 +964,16 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.cycle(s, back, framebuffer),
             Item::Horizon(h) => h.cycle(s, back),
+            Item::Volt(kind) => volt_settings_ui::row_cycle(kind, s, back, framebuffer),
         }
         self.touched(s);
     }
 
     fn touched(self, s: &mut Settings) {
         let presetless = matches!(
+            self,
+            Item::Volt(_) | Item::Vanilla(Opt::PadVibration | Opt::Animations)
+        ) || matches!(
             self,
             Item::Horizon(
                 H::Preset
@@ -784,6 +983,8 @@ impl Item {
                     | H::Workers
                     | H::BatteryMode
                     | H::GraphicsApi
+                    | H::DynamicLights
+                    | H::Fullbright
             ) | Item::Vanilla(
                 Opt::GuiScale
                     | Opt::Fullscreen
@@ -813,6 +1014,7 @@ pub enum Action {
     OpenAdvanced,
     OpenSimple,
     OpenHdr,
+    OpenShaderPacks,
     BindKey(&'static str),
     Done,
 }
@@ -858,17 +1060,87 @@ pub struct Columns {
     pub bottom: f32,
 }
 
+/// Where the settings window sits: how far the player has dragged it from
+/// its home in the middle of the screen, and where the finger took hold. Both
+/// settings screens share it, so they open where the last one was left.
+struct Window {
+    dx: f32,
+    dy: f32,
+    grab: Option<(f32, f32)>,
+}
+
+static WINDOW: std::sync::Mutex<Window> = std::sync::Mutex::new(Window {
+    dx: 0.0,
+    dy: 0.0,
+    grab: None,
+});
+
+/// Put the window back in the middle of the screen.
+pub fn window_center() {
+    if let Ok(mut w) = WINDOW.lock() {
+        w.dx = 0.0;
+        w.dy = 0.0;
+        w.grab = None;
+    }
+}
+
+/// Take hold of the window by its title strip at `at`.
+pub fn window_grab(at: (f32, f32)) {
+    if let Ok(mut w) = WINDOW.lock() {
+        w.grab = Some(at);
+    }
+}
+
+/// Is the window being dragged right now?
+pub fn window_held() -> bool {
+    WINDOW.lock().is_ok_and(|w| w.grab.is_some())
+}
+
+/// Follow the finger to `at` while the window is held.
+pub fn window_drag(at: (f32, f32)) {
+    if let Ok(mut w) = WINDOW.lock()
+        && let Some((gx, gy)) = w.grab
+    {
+        w.dx += at.0 - gx;
+        w.dy += at.1 - gy;
+        w.grab = Some(at);
+    }
+}
+
+/// Let go of the window.
+pub fn window_drop() -> bool {
+    WINDOW
+        .lock()
+        .ok()
+        .is_some_and(|mut w| w.grab.take().is_some())
+}
+
 impl Columns {
+    /// The settings window: well under the full screen, centred like
+    /// vanilla's, and movable by its title strip (`window_grab`).
     pub fn of(w: f32, h: f32) -> Self {
         let gap = 8.0;
-        let max_total = 560.0;
-        let margin = ((w - max_total) * 0.5).max(8.0).floor();
-        let side_x = margin;
+        let total = (w * 0.8).clamp(320.0, 480.0).min((w - 8.0).max(200.0));
+        let ph = ((h - 16.0) * 0.88).max(150.0).min((h - 8.0).max(120.0));
+        let (dx, dy) = WINDOW.lock().map(|w| (w.dx, w.dy)).unwrap_or((0.0, 0.0));
+        let ox = ((w - total) / 2.0 + dx)
+            .clamp(4.0, (w - total - 4.0).max(4.0))
+            .floor();
+        let oy = ((h - ph) / 2.0 + dy)
+            .clamp(4.0, (h - ph - 4.0).max(4.0))
+            .floor();
+        if let Ok(mut win) = WINDOW.lock() {
+            // Keep the stored offset where the window really is, so a drag
+            // past the screen's edge does not pile up out of sight.
+            win.dx = ox - (w - total) / 2.0;
+            win.dy = oy - (h - ph) / 2.0;
+        }
+        let side_x = ox;
         let px = side_x + style::CONTROL_W + gap;
-        let pw = (w - margin - px).max(160.0);
-        let side_y = if h >= style::TITLED { 20.0 } else { 8.0 };
-        let dock_h = if h < 210.0 { 36.0 } else { style::DOCK_H };
-        let dock = [px, h - 8.0 - dock_h, pw, dock_h];
+        let pw = (ox + total - px).max(160.0);
+        let side_y = oy;
+        let dock_h = if ph < 190.0 { 36.0 } else { style::DOCK_H };
+        let dock = [px, oy + ph - dock_h, pw, dock_h];
         let plate = [px, side_y, pw, (dock[1] - 4.0 - side_y).max(60.0)];
         let list_x = px + 8.0;
         Self {
@@ -881,6 +1153,16 @@ impl Columns {
             top: side_y + 28.0,
             bottom: plate[1] + plate[3] - 6.0,
         }
+    }
+
+    /// The strip along the window's top that moves it when dragged.
+    pub fn handle(&self) -> [f32; 4] {
+        [
+            self.side_x,
+            self.side_y,
+            self.plate[0] + self.plate[2] - self.side_x,
+            24.0,
+        ]
     }
 
     pub fn search(&self) -> [f32; 4] {
@@ -1009,6 +1291,7 @@ impl GraphicsUi {
     }
 
     pub fn open(&mut self, page: Page) {
+        window_center();
         *self = Self {
             page,
             ..Self::default()
@@ -1316,8 +1599,13 @@ impl GraphicsUi {
         // Bottom-left Undo (amber) + Done (violet) buttons (Image 1)
         let done_rect = cols.button(0);
         let done_lbl = Text::literal(lang::get("gui.done"));
-        let done_hov = ui::hovered(cursor, done_rect[0], done_rect[1], done_rect[2], done_rect[3])
-            || self.focus == Some(FocusTarget::Done);
+        let done_hov = ui::hovered(
+            cursor,
+            done_rect[0],
+            done_rect[1],
+            done_rect[2],
+            done_rect[3],
+        ) || self.focus == Some(FocusTarget::Done);
         crate::widgets::record(&done_lbl.plain(), done_rect, true);
         crate::widgets::target(done_rect);
         style::button(batch, atlas, done_rect, &done_lbl, (done_hov, true, true));
@@ -1325,9 +1613,13 @@ impl GraphicsUi {
         if self.changed {
             let undo_rect = cols.button(1);
             let undo_lbl = Text::literal(lang::get("Undo"));
-            let undo_hov =
-                ui::hovered(cursor, undo_rect[0], undo_rect[1], undo_rect[2], undo_rect[3])
-                    || self.focus == Some(FocusTarget::Undo);
+            let undo_hov = ui::hovered(
+                cursor,
+                undo_rect[0],
+                undo_rect[1],
+                undo_rect[2],
+                undo_rect[3],
+            ) || self.focus == Some(FocusTarget::Undo);
             crate::widgets::record(&undo_lbl.plain(), undo_rect, true);
             crate::widgets::target(undo_rect);
             style::undo_button(batch, atlas, undo_rect, &undo_lbl, undo_hov);
@@ -1432,7 +1724,15 @@ impl GraphicsUi {
             let hover = ui::hovered(cursor, clear[0], clear[1], clear[2], clear[3]);
             let color = if hover { style::WHITE } else { style::MUTED };
             let cy = y + ((h - 8.0) / 2.0).floor();
-            ui::centered_text(batch, atlas, &Text::literal("x"), clear[0], cy, clear[2], color);
+            ui::centered_text(
+                batch,
+                atlas,
+                &Text::literal("x"),
+                clear[0],
+                cy,
+                clear[2],
+                color,
+            );
         }
         style::ring(
             batch,
@@ -1572,7 +1872,14 @@ impl GraphicsUi {
                 let (name, _) = parts(setting.item, s, false);
                 let cost_lbl = lang::get(setting.cost.label());
                 let head = style::fit(atlas, &name, w - 120.0);
-                batch.text_styled(atlas, &Text::literal(&head), left, y + 7.0, style::WHITE, true);
+                batch.text_styled(
+                    atlas,
+                    &Text::literal(&head),
+                    left,
+                    y + 7.0,
+                    style::WHITE,
+                    true,
+                );
                 let cx = left + atlas.font.width(&head) + 8.0;
                 style::fill(
                     batch,
@@ -1588,10 +1895,7 @@ impl GraphicsUi {
                     style::cost_color(setting.cost),
                     true,
                 );
-                let desc = setting
-                    .item
-                    .blocked(s)
-                    .unwrap_or(setting.text);
+                let desc = setting.item.blocked(s).unwrap_or(setting.text);
                 let wrapped = style::wrap_lines(atlas, &lang::get(desc), w - 24.0);
                 let max_lines = if h < 42.0 { 1 } else { 2 };
                 for (i, line) in wrapped.iter().take(max_lines).enumerate() {
@@ -1637,6 +1941,10 @@ impl GraphicsUi {
         self.keep(s);
         let (cols, lines, content) = self.layout(s, w, h);
         if drag {
+            if window_held() {
+                window_drag((x, y));
+                return Vec::new();
+            }
             if self.scroll.held() {
                 self.scroll.drag(y, cols.top, cols.bottom, content);
                 self.scroll_visual = self.scroll.amount;
@@ -1652,6 +1960,11 @@ impl GraphicsUi {
         }
 
         let at = |[rx, ry, rw, rh]: [f32; 4]| ui::hovered((x, y), rx, ry, rw, rh);
+
+        if at(cols.handle()) && !at(cols.search()) {
+            window_grab((x, y));
+            return Vec::new();
+        }
 
         if cols.scrolls()
             && self
@@ -1711,6 +2024,9 @@ impl GraphicsUi {
         self.focus = Some(FocusTarget::Item(item));
         match item {
             Item::Horizon(H::HdrSettings) => vec![Action::ButtonClick, Action::OpenHdr],
+            Item::Volt(VoltRowKind::OpenShaderPacks) => {
+                vec![Action::ButtonClick, Action::OpenShaderPacks]
+            }
             Item::Horizon(H::HdrKey) => {
                 self.changed = true;
                 vec![
@@ -1737,6 +2053,7 @@ impl GraphicsUi {
     }
 
     pub fn release(&mut self) -> bool {
+        window_drop();
         self.scroll.release();
         self.dragging.take().is_some()
     }
@@ -1805,6 +2122,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn video_settings_layout_has_performance_shaders_and_last_vibrations() {
+        let all = Page::ALL;
+        assert_eq!(all.last(), Some(&Page::Animations));
+        assert_eq!(all[all.len() - 2], Page::Vibrations);
+        assert!(all.contains(&Page::ShaderPacks));
+        let groups = page_groups();
+        let perf = groups
+            .iter()
+            .find(|(p, _)| *p == Page::Performance)
+            .unwrap();
+        let rows: usize = perf.1.iter().map(|(_, v)| v.len()).sum();
+        assert!(
+            rows > 40,
+            "Performance keeps every old Boost option ({rows})"
+        );
+        let has_preset = groups.iter().any(|(_, g)| {
+            g.iter().any(|(_, v)| {
+                v.iter().any(|st| {
+                    matches!(
+                        st.item,
+                        Item::Volt(VoltRowKind::Extra(crate::extras::Item::VoltPreset))
+                    )
+                })
+            })
+        });
+        assert!(!has_preset, "Boost Profile selector is removed");
+        let vib = groups.iter().find(|(p, _)| *p == Page::Vibrations).unwrap();
+        assert_eq!(vib.1.iter().map(|(_, v)| v.len()).sum::<usize>(), 1);
+        let shaders = groups
+            .iter()
+            .find(|(p, _)| *p == Page::ShaderPacks)
+            .unwrap();
+        assert!(!shaders.1.is_empty());
+    }
+
+    #[test]
     fn all_five_pages_populate_and_undo_restores_settings() {
         let mut s = Settings::default();
         let mut ui = GraphicsUi::default();
@@ -1841,5 +2194,22 @@ mod tests {
             assert!(Item::Horizon(H::Hdr).blocked(&s).is_some());
         }
         assert!(Item::Horizon(H::HdrPeak).blocked(&s).is_some());
+    }
+
+    #[test]
+    fn the_settings_window_is_centred_on_every_screen_shape() {
+        window_center();
+        for (w, h) in [
+            (427.0, 240.0),
+            (320.0, 180.0),
+            (640.0, 360.0),
+            (360.0, 800.0),
+        ] {
+            let c = Columns::of(w, h);
+            let right = c.plate[0] + c.plate[2];
+            let mid = (c.side_x + right) / 2.0;
+            assert!((mid - w / 2.0).abs() <= 2.0, "{w}x{h}: middle at {mid}");
+            assert!(c.side_x >= 0.0 && right <= w && c.dock[1] + c.dock[3] <= h);
+        }
     }
 }

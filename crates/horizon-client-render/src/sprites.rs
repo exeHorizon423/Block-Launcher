@@ -92,8 +92,20 @@ pub struct Sprites {
     /// Decoded textures kept on disk between launches ([`Sprites::with_disk_cache`]).
     disk: Option<crate::sprite_cache::SpriteCache>,
 }
+static LOW_DETAIL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Low-detail textures (a launcher setting for weak phones): animated textures
+/// stay on their first frame, so nothing is re-uploaded every tick, and a
+/// resource pack with big textures is sampled down to 64 px layers (mob skins stay sharp).
+pub fn set_low_detail(on: bool) {
+    LOW_DETAIL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+fn low_detail() -> bool {
+    LOW_DETAIL.load(std::sync::atomic::Ordering::Relaxed)
+}
 /// Edge length of vanilla's block textures: the smallest array layer.
 pub const SPRITE_SIZE: u32 = 16;
+/// Largest layer size kept by Low-detail textures: the size of a vanilla mob skin.
+const LOW_DETAIL_SIZE: u32 = 64;
 /// Largest sprite array (all layers of the top mip level): resource packs
 /// with bigger textures are sampled down to fit.
 const MAX_ARRAY_BYTES: u64 = 256 << 20;
@@ -173,6 +185,11 @@ impl Sprites {
         let mut size = largest.max(SPRITE_SIZE).next_power_of_two();
         while size > SPRITE_SIZE && layers * u64::from(size * size) * 4 > MAX_ARRAY_BYTES {
             size /= 2;
+        }
+        if low_detail() {
+            // Never below 64 px: the mob skins (64x64 and 64x32) live in this same array, and
+            // sampling them down to 16 px erased their eyes and faces.
+            size = size.min(LOW_DETAIL_SIZE);
         }
         if !pixels {
             self.pixels = Vec::new();
@@ -392,11 +409,13 @@ impl Sprites {
             .flatten()
         {
             initial = clip.sample(0).frame as usize;
-            self.animations.push(SpriteAnimation {
-                layer,
-                frames: frames.clone(),
-                clip: Arc::new(clip),
-            });
+            if !low_detail() {
+                self.animations.push(SpriteAnimation {
+                    layer,
+                    frames: frames.clone(),
+                    clip: Arc::new(clip),
+                });
+            }
         }
         self.mips.push(settings);
         self.opaque.push(opaque);

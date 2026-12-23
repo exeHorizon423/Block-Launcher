@@ -185,6 +185,16 @@ pub struct State {
     pub baby: bool,
     pub partial: f32,
 }
+/// With the Video Settings "Animations" switch off (the default) every mob and player model
+/// animation holds the rest pose (legs, arms, tails, idle motion, attack swings); heads still
+/// turn to look. `set_animations_off(false)` restores vanilla.
+static ANIMATIONS_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_animations_off(off: bool) {
+    ANIMATIONS_OFF.store(off, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn animations_off() -> bool {
+    ANIMATIONS_OFF.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub fn state(m: &Mob, alpha: f32) -> State {
     let body = m.previous_body_yaw + wrap(m.body_yaw - m.previous_body_yaw) * alpha;
     let head = m.previous_head_yaw + wrap(m.head_yaw - m.previous_head_yaw) * alpha;
@@ -194,7 +204,9 @@ pub fn state(m: &Mob, alpha: f32) -> State {
     }
     let swing = m.anim.attack_anim_o + swing * alpha;
     // LivingEntityRenderer.extractRenderState: riding motion is not walking.
-    let walking = m.alive() && !m.extra.passenger;
+    let still = animations_off();
+    let walking = m.alive() && !m.extra.passenger && !still;
+    let swing = if still { 0.0 } else { swing };
     State {
         pos: if walking {
             // WalkAnimationState.position(partial): babies' legs move 3 times as far.
@@ -207,7 +219,7 @@ pub fn state(m: &Mob, alpha: f32) -> State {
         } else {
             0.0
         },
-        age: m.age as f32 + alpha,
+        age: if still { 0.0 } else { m.age as f32 + alpha },
         y_rot: wrap(head - body),
         x_rot: m.previous_head_pitch + (m.head_pitch - m.previous_head_pitch) * alpha,
         swing,
@@ -665,7 +677,7 @@ pub fn setup(
     setup_vanilla(m, s, p, w_anims);
     // Built-in animation mods post-process the finished pose (Options >
     // Mods): Not Enough Animations and the gesture layer for humanoids.
-    if matches!(m.kind.anim, Anim::Humanoid { .. }) {
+    if matches!(m.kind.anim, Anim::Humanoid { .. }) && !animations_off() {
         super::nea::apply(m, s, p);
         super::player_gestures::apply(m, s, p);
     }

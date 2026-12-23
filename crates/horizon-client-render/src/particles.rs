@@ -1033,6 +1033,18 @@ impl ParticleLevel<'_> {
 }
 
 /// `ParticleEngine` plus the sprite sets of `ParticleResources`.
+/// On Android every visible particle is disabled (BLOCK Launcher performance build): only
+/// `block_marker`, the invisible-block indicator (barrier, light), is still made, so that
+/// functionality keeps working. `set_visible_particles_off(false)` brings vanilla back.
+static VISIBLE_PARTICLES_OFF: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(cfg!(target_os = "android"));
+pub fn set_visible_particles_off(off: bool) {
+    VISIBLE_PARTICLES_OFF.store(off, std::sync::atomic::Ordering::Relaxed);
+}
+fn visible_particles_off() -> bool {
+    VISIBLE_PARTICLES_OFF.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct ParticleEngine {
     particles: Vec<Particle>,
     pending: Vec<Particle>,
@@ -1526,6 +1538,9 @@ impl ParticleEngine {
     }
     /// `ParticleEngine.createParticle`: always spawned.
     pub fn create(&mut self, options: &ParticleOptions, p: [f64; 3], v: [f64; 3]) {
+        if visible_particles_off() && options.ty != ParticleType::BlockMarker {
+            return;
+        }
         let seed = self.seeds.next_long();
         if let Some(particle) = self.make(options, p, v, seed) {
             *self.made.entry(options.ty.name()).or_default() += 1;
@@ -3253,6 +3268,16 @@ impl ParticleEngine {
         self.sounds.shrink_to_fit();
     }
     pub fn tick(&mut self, level: &ParticleLevel) {
+        if visible_particles_off() {
+            // Nothing visible is ever simulated: spawners, fireworks and queued particles go.
+            self.starters.clear();
+            self.emitters.clear();
+            self.pending.retain(|p| p.ty == ParticleType::BlockMarker);
+            self.particles.retain(|p| p.ty == ParticleType::BlockMarker);
+            if self.particles.is_empty() && self.pending.is_empty() {
+                return;
+            }
+        }
         let cap = self.max_particles.min(MAX_PARTICLES);
         if cap == 0 {
             self.starters.clear();

@@ -233,11 +233,10 @@ impl Game<'_> {
             // Crouching is never a raise: see `TouchControls::shield_raised`.
             let in_menu = self.pad_in_menu();
             let use_pressed = touch.held(Button::LeftTrigger);
-            self.pad.touch_shield = self.pad.touch.shield_raised(
-                use_pressed,
-                in_menu,
-                crate::touch_visible(),
-            );
+            self.pad.touch_shield =
+                self.pad
+                    .touch
+                    .shield_raised(use_pressed, in_menu, crate::touch_visible());
 
             if self.pad.touch_shield {
                 touch.triggers[0] = 1.0;
@@ -658,7 +657,7 @@ impl Game<'_> {
         let settings = &self.settings.controller;
         if (!settings.enabled && !cfg!(target_os = "android"))
             || !settings.vibration
-            || !self.pad.in_use
+            || (!self.pad.in_use && !cfg!(target_os = "android"))
         {
             return;
         }
