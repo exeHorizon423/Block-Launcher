@@ -1,116 +1,79 @@
-<div align="center">
+<h1 align="center">Minecraft Rust Edition</h1>
 
-# BLOCK LAUNCHER
+<p align="center">
+  A fast, simple, touch-first launcher for Android, built around a native Rust engine.<br>
+  <b>Minecraft Rust Edition 26.3</b> &middot; Android ARM64 (arm64-v8a)
+</p>
 
-**Minecraft Block Edition 26.3 for Android (ARM64)**
+<p align="center">
+  <img src="docs/screenshots/main-menu.jpg" width="100%" alt="Minecraft Rust Edition launcher: home screen with the menu tiles, resolution control and Play button">
+</p>
 
-A launcher and game client whose engine is written in Rust (wgpu), not Java.
+## Highlights
 
-![Platform](https://img.shields.io/badge/platform-Android%20ARM64-3ddc84)
-![Engine](https://img.shields.io/badge/engine-Rust%20%2B%20wgpu-orange)
-![Minecraft](https://img.shields.io/badge/Minecraft-26.3-62b47a)
+- **Simple home screen.** Twelve labelled tiles (Profile, Worlds, Mods, Resource Packs, Shaders, Skins, Controls, Mouse, Accounts, Import ZIP, Settings, About) and one big button that reads **Download** until the game is installed, shows live progress while it installs, and becomes **Play** afterwards.
+- **Resolution control on the home screen.** Lower or raise the game resolution in 5% steps (25% to 100%) or pick 50 / 75 / 100%; the real pixel size is shown.
+- **First-run account choice.** Start with a **Microsoft**, **Ely.by** or **Offline** account; change it later in Accounts.
+- **Two touch layouts.** Switch between **Java** controls and Pocket-Edition-style **MCPE** controls from the launcher, then fine-tune either in the Control Editor.
+- **Built for weak phones.** Performance options for 1-2 GB devices, with every option kept individually switchable (see below).
+- **Shader Packs, Resource Packs, Worlds, Mods and Import ZIP** in one place.
+- **Skins and capes** for every account type.
 
-<img src="docs/images/main-menu.jpg" alt="BLOCK LAUNCHER main menu: Play, Worlds, Create Profile, Mods, Skins, Shaders, Resource Packs, Controls, Virtual Mouse, Accounts, Settings" width="760">
+## Screenshot
 
-<sub>The main menu launcher.</sub>
+<p align="center">
+  <img src="docs/screenshots/main-menu.jpg" width="760" alt="Home screen of Minecraft Rust Edition">
+</p>
 
-</div>
+## Performance
 
-A fork of VOLT UI Bypass Edition, built on the Horizon engine.
+All performance options live in **Options > Video Settings > Performance**. None is hidden behind a preset:
+every option keeps its own switch and is saved on its own.
 
-> **Not real Java.** This is a Rust re-implementation. Vanilla Java Edition is the specification,
-> but mods and maps that need Java code can't run here. Minecraft itself isn't included: the game's
-> original resources are downloaded from official sources on your phone, and a Minecraft account
-> is needed for online servers.
+| Area | What it does |
+|---|---|
+| Vulkan FPS Engine+ | Greedy quad merging, cave chunk occlusion, zero-stutter mesh pool, off-screen entity skipping, smart frame pacing |
+| Culling and budgets | Leaf, cave-sky and sign-text culling, entity and block-entity caps, distant-mob throttling, nearby-only shadows, chunk upload budget |
+| Memory | Unused memory is returned every 60 seconds on Android; view distance is capped by the phone's RAM (8 chunks up to 1.5 GB, 12 up to 2.5 GB) |
+| Dynamic resolution | Resolution scale, auto resolution and a thermal guard to hold frame rate when the phone heats up |
+| Particles | Particles are off on Android; only the block-marker outline is kept |
+| Animations | Mob, player and texture animations are **off by default** and come back with one switch (Video Settings > Animations) |
+| Level of detail | Distant terrain up to 32 chunks, adjustable in one-chunk steps |
+| Low-RAM start | First launch on a weak phone picks the lightest sensible defaults; Low-detail textures keep mob skins sharp |
+| Compatibility | OpenGL ES fallback for GPUs where Vulkan is unreliable |
+| Anti-Aliasing and block updates | Grouped with the rest of the Performance options |
 
-## What's in this version
+**Video Settings** is organised as Performance, Shader Packs and Vibrations, with Animations last.
+Vibrations (phone and controller feedback, including block breaking) is its own ON/OFF switch.
 
-**Platform:** Android, **ARM64 (arm64-v8a)**. The APK installs over the previous one (same signing
-key and package name), so your data stays.
+## Controls
 
-### Voice chat
-- Voice chat has been **permanently removed** from BLOCK Launcher: no microphone permission, no voice
-  settings and no server plugin.
-
-### Low-end phones
-- Tecno, Infinix and itel phones start on **OpenGL ES** with **Low-detail textures** on, automatically. Both can be changed in the launcher settings.
-
-### Mods
-- Every mod is **off by default**. Open **Mods** on the home screen to download and turn on the ones you want.
-
-### Maps (new)
-- **Map Import:** pick a map `.zip`; the launcher unpacks it into your single-player worlds by
-  itself. No folder picking.
-- **Search Maps & Download:** search CurseForge maps, tap Download, then play from Singleplayer.
-- ZIPs are checked while unpacking: unsafe paths are refused, sizes are capped, and a ZIP without a
-  `level.dat` isn't installed.
-- Some authors only allow downloads on CurseForge's own website. For those, download the ZIP there
-  and use Map Import.
-
-### Controls
-- Joystick modes: **Normal** or **Auto Sprint + Lock** (push fully forward and let go to lock the run;
-  tap the gold lock to stop).
-- Shift has its own button, and the Shift lock survives opening the inventory.
-- The three-dot key panel no longer repeats keys that already have buttons.
-- Custom controls studio for moving and resizing buttons.
-
-### Video settings
-- New **Informative** tab: **Dynamic Lights** and **Full Bright**, both off by default. They only change
-  how your own game draws; nothing is sent to servers.
-- FPS Setting keeps just **Boost** and **Visuals**.
-
-### Skin preview
-- 3D player preview with 14 animations: wave, jump, spin, backflip, sit, punch, clap, cheer, kick,
-  headbang and more.
-
-### Mods
-- The mod browser says plainly when a mod is native Rust code: **"Native mod: will NOT run unless
-  compiled in."** Built-in mods are labelled **Built-in**.
-- Java mod jars aren't executed. Only mods compiled into the APK change gameplay.
+- **Java Controls** and **MCPE Controls** buttons in the launcher's Controls tab; the choice is saved per profile.
+- A touch **Control Editor** for moving, resizing and adding buttons.
+- Virtual mouse with its own settings page.
 
 ## Install
-1. Download the APK from the latest GitHub Actions run (Artifacts) or a release.
-2. Install it over your existing copy.
-3. First launch downloads the game's resources, which needs a network connection.
 
-## Known limits
-- Not tested on every phone; emulator results aren't phone performance.
-- Many maps need command blocks, data packs or mods that the engine may not fully run.
-- CurseForge needs the build's API key; without it, map search is off and the rest works.
+1. Download the latest `Volt-Launcher-*-arm64-v8a` APK from the project's CI build or release page.
+2. Allow installs from your file manager or browser when Android asks.
+3. Open the launcher, tap **Download**, then **Play**.
 
-## Building the APK
+Requires an Android phone with an ARM64 processor. On first start the launcher asks which account to use
+(Microsoft, Ely.by or Offline).
 
-### Requirements
-- Android SDK and NDK, a JDK, Python 3, and Rust 1.95 (pinned in `rust-toolchain.toml`).
-- Gradle 8.14 (the build script finds the cached copy, or pass `--gradle PATH`).
-- The Android target: `rustup target add aarch64-linux-android`
+## Build
 
-### Build with Gradle (one command)
-`tools/android_build.py` compiles the Rust library, stages the assets and then runs Gradle
-(`gradle -p packaging/android -Pabi=arm64-v8a assembleDebug`) for you:
+The APK is built by the repository's GitHub Actions workflow (`android-apk.yml`). To build on a computer with the
+Android SDK, NDK and Gradle 8.14 installed, `tools/android_build.py` compiles the Rust library, stages the assets and
+runs Gradle for you (`gradle -p packaging/android -Pabi=arm64-v8a assembleDebug`). See
+[`CONTRIBUTING_ANDROID.md`](CONTRIBUTING_ANDROID.md) for the full steps.
 
-```sh
-python3 tools/android_build.py --abi arm64-v8a --public --profile release \
-  --sdk "$ANDROID_HOME" --java-home "$JAVA_HOME"
-```
+Signing keys and API keys are never stored in the repository. Release signing and the CurseForge key are supplied as
+CI secrets (`HORIZON_CURSEFORGE_API_KEY` for the CurseForge key).
 
-The signed APK is written to `.local/android/horizon-android-public.apk`. Use `--profile fast` for a
-quicker, less optimized build, and `--check` to only type-check the Android target.
+## Credits and licences
 
-### Build on GitHub
-Run the **Android APK** workflow (`.github/workflows/android-apk.yml`) from the Actions tab, or:
-
-```sh
-gh workflow run android-apk.yml --ref <branch> -f abis=arm64-v8a -f profile=release -f publish_release=false
-```
-
-The APK is attached to the run as an artifact.
-
-### CurseForge key
-Map search needs a CurseForge API key. Add it as the repository secret `HORIZON_CURSEFORGE_API_KEY`.
-The build splits it into masked pieces and it is never stored in the source. Without it the APK
-still builds and everything except map search works.
-
-## Credits
-
-- Intro music: **"NO BATIDÃO"** by **ZXKAI**, from the channel **No Copyright Music - MG Plays** (https://youtu.be/ZKlJckriktw). The video is published as "copyright free / no copyright music". All rights stay with the artist and the channel; this project does not own or claim the music. The MP3 is **not part of the app or of this repository**: it is offered unmodified on the project's GitHub release page, and the player imports it once with **Import Link** (the launcher shows "Please install Intro Link" until then). If the artist or channel asks for removal, the release file is deleted.
+- Game engine: the open-source **Horizon** native Rust Minecraft client (see [`LICENSE`](LICENSE), [`NOTICE`](NOTICE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+- Launcher base: a fork of the MojoLauncher project; its licence terms apply.
+- Minecraft is a trademark of Mojang AB / Microsoft. Minecraft Rust Edition is an unofficial project, not affiliated with or endorsed by Mojang or Microsoft, and it does not ship Mojang's game files; the game data is prepared on your device from your own copy.
+- The screenshot shows the launcher's own interface.
