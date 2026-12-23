@@ -1,6 +1,18 @@
 # BLOCK Launcher: Update Changelog
 
-Project: **BLOCK Launcher** (Android ARM64, Minecraft Block Edition 26.3)
+Project: **Minecraft Rust Edition launcher** (Android ARM64, Minecraft Rust Edition 26.3)
+
+## Update 2026-12-23 (x): simple launcher UI, first-run account choice, resolution, intro removed
+
+- **Intro removed.** No intro film, no skip button, no intro sound, and the **Intro Link** feature is gone everywhere (the install gate, the home tile, the Settings rows, the MP3 importer). The launcher now opens straight to the home screen. The two intro source files (`intro_sound.rs`, `intro_track.rs`) and the Android audio code for them were deleted.
+- **AI picture menu removed.** `menu-art.jpg`, the bundled Minecraft-scene wallpaper, the "Menu design" switch and the Rift gate / World sky switches are gone.
+- **New simple home screen** (own design, no Minecraft theme, flat dark panels, one accent colour): title and account on top, a grid of 12 labelled tiles (Profile, Worlds, Mods, Resource Packs, Shaders, Skins, Controls, Mouse, Accounts, Import ZIP, Settings, About), a big PLAY / DOWNLOAD GAME button, and the game resolution card. Same layout on landscape and portrait. The bottom navigation bar and the other pages use the same flat style (the pixel-block widget style is switched off).
+- **First run asks which account:** Microsoft, Ely.by or Offline. Choosing one opens Accounts on that tab to finish the sign-in or name; the question is asked once (`account-setup.done`).
+- **Resolution from the home screen:** minus / plus (5% steps, 25% to 100%) and 50 / 75 / 100% buttons, with the real pixel size shown. It uses the existing whole-frame resolution (`render_scale`), applied at once and saved.
+- **Name:** "Minecraft Rust Edition" in the launcher title, the game's title screen and the about line (was "Block Edition").
+- A custom wallpaper picked in Settings still works; without one the background is plain.
+- Tests: 4 new/updated layout tests (every tile on screen, none overlapping, account choice fits 5 screen sizes). Preview PNGs rendered on the host from the same drawing code.
+- Not run on a phone; Android-only code compiles on CI only. The unused `symphonia` (MP3) dependency is still listed in Cargo.toml.
 
 ## Update 2026-12-21 (w): Animations switch (off by default), mob eyes, final tidy
 

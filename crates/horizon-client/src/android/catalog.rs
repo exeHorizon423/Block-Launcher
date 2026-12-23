@@ -54,7 +54,6 @@ impl RendererMode {
 fn default_launcher_dark() -> bool { true }
 fn default_launcher_accent() -> u32 { 0xf2b632 }
 fn default_launcher_liquid() -> bool { true }
-fn default_new_design() -> bool { true }
 
 fn default_pack_source() -> crate::shader_catalog::Origin {
     crate::shader_catalog::Origin::Modrinth
@@ -72,9 +71,6 @@ pub struct Config {
     /// clear-glass panels that react to the firelight. Default since 1.1.
     #[serde(default = "default_launcher_liquid")]
     pub launcher_liquid: bool,
-    /// The new purple menu design (menu picture on the home screen and behind every page).
-    #[serde(default = "default_new_design")]
-    pub new_design: bool,
     pub proxy: Option<String>,
     pub name: String,
     pub server: String,
@@ -111,13 +107,6 @@ pub struct Config {
     /// Animated textures frozen and big pack textures sampled down: more FPS on weak phones.
     #[serde(default)]
     pub low_detail_textures: bool,
-    /// The BLOCK intro sound (synthesised); on by default.
-    #[serde(default = "default_intro_sound")]
-    pub intro_sound: bool,
-}
-
-fn default_intro_sound() -> bool {
-    true
 }
 
 impl Default for Config {
@@ -125,7 +114,6 @@ impl Default for Config {
         Self {
             profile: 0, launcher_dark: default_launcher_dark(), launcher_accent: default_launcher_accent(),
             launcher_liquid: default_launcher_liquid(),
-            new_design: default_new_design(),
             proxy: None, name: String::new(), server: String::new(),
             microsoft_client_id: String::new(),
             renderer: Default::default(), render_scale: Default::default(), orientation: Default::default(),
@@ -135,7 +123,6 @@ impl Default for Config {
             play_seconds: 0, last_played: 0, session_mark: 0,
             custom_vulkan_driver: None, custom_vulkan_driver_name: None,
             low_detail_textures: false,
-            intro_sound: true,
         }
     }
 }

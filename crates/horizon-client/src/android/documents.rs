@@ -45,11 +45,6 @@ enum Target {
     Wallpaper {
         dest_path: PathBuf,
     },
-    /// An audio file picked as the intro song; copied as-is into the launcher
-    /// home (it never leaves the phone).
-    IntroSong {
-        dest_path: PathBuf,
-    },
     /// A map's ZIP: unpacked into the single-player `saves/` folder.
     World {
         saves: PathBuf,
@@ -292,26 +287,6 @@ pub fn begin_wallpaper(dest_path: PathBuf) -> std::result::Result<(), String> {
     notice("Choose a picture (PNG or JPEG) for the launcher wallpaper", false);
     Ok(())
 }
-pub fn begin_intro_song(dest_path: PathBuf) -> std::result::Result<(), String> {
-    if busy() {
-        return Err("Finish or cancel the current import first".into());
-    }
-    CANCEL.store(false, Ordering::Relaxed);
-    crate::platform::hide();
-    let cache = crate::platform::cache_dir()
-        .ok_or("Could not access the Android import cache")?
-        .join("content-imports");
-    STATE.lock().unwrap_or_else(|e| e.into_inner()).request = Some(Request {
-        target: Target::IntroSong { dest_path },
-        cache,
-    });
-    if !crate::native_ime::pick_document() {
-        picker_failed("Android document picker is unavailable");
-        return Err("Android document picker is unavailable".into());
-    }
-    notice("Choose the intro link MP3 file", false);
-    Ok(())
-}
 pub fn begin_cosmetic(is_cape: bool, dest_path: PathBuf) -> std::result::Result<(), String> {
     if busy() {
         return Err("Finish or cancel the current import first".into());
@@ -439,7 +414,6 @@ pub extern "system" fn document_result(
                     Target::ButtonImage { .. } => "button.png",
                     Target::VulkanDriver { .. } => "driver.zip",
                     Target::Wallpaper { .. } => "wallpaper.png",
-                    Target::IntroSong { .. } => "intro-song.mp3",
                     Target::World { .. } => "map.zip",
                 };
                 let opened =
@@ -489,9 +463,6 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
     }
     if let Target::Wallpaper { dest_path } = request.target {
         return stage_wallpaper(&dest_path, input, &name);
-    }
-    if let Target::IntroSong { dest_path } = request.target {
-        return stage_intro_song(&dest_path, input, &name);
     }
     if let Target::ButtonImage { dest_dir } = request.target {
         return stage_button_image(&dest_dir, input, &name);
@@ -1048,37 +1019,6 @@ fn stage_wallpaper(
         .map_err(|e| format!("Could not save the wallpaper: {e}"))?;
     std::fs::rename(&tmp, dest_path)?;
     notice(format!("Wallpaper set from {name}"), false);
-    Ok(())
-}
-
-/// Install the picked MP3 as the intro link: copied into the app's private storage and
-/// accepted only if it decodes as an MP3.
-fn stage_intro_song(
-    dest_path: &std::path::Path,
-    mut input: std::fs::File,
-    name: &str,
-) -> Result<()> {
-    use std::io::Read as _;
-    const MAX_BYTES: u64 = 40 * 1024 * 1024;
-    let mut bytes = Vec::new();
-    input
-        .by_ref()
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.is_empty() || bytes.len() as u64 > MAX_BYTES {
-        return Err("Pick the intro link MP3 (at most 40 MB)".into());
-    }
-    if horizon_client::intro_track::decode_mp3(&bytes).is_none() {
-        return Err("That file is not a valid MP3 - pick the intro link MP3".into());
-    }
-    if let Some(parent) = dest_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let tmp = dest_path.with_extension("part");
-    std::fs::write(&tmp, &bytes)?;
-    std::fs::rename(&tmp, dest_path)?;
-    crate::platform::mark_intro_track_ready();
-    notice(format!("Intro link installed from {name}"), false);
     Ok(())
 }
 

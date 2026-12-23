@@ -1,11 +1,10 @@
 //! Render the VOLT launcher home screen to PNG on the host, with the same
 //! drawing code the phone runs, through a small software rasterizer.
 //! `cargo run -p horizon-client --no-default-features --example volt_preview -- OUTDIR`
-//! The 3D player model is Android-only, so a flat block figure stands in.
 
 use horizon_client::hud::{HudAtlas, HudBatch, HudVertex};
-use horizon_client::ui_theme::{Ui, color::hex, reset_atlas};
-use horizon_client::volt_world::{self as world, HomeView, PlayState, Scene};
+use horizon_client::ui_theme::{Ui, reset_atlas};
+use horizon_client::volt_world::{self as world, HomeView, PlayState};
 
 fn raster(
     atlas: &[u8],
@@ -80,7 +79,13 @@ fn raster(
     }
 }
 
-fn render(path: &str, size: [u32; 2], play: PlayState) {
+enum Screen {
+    Home(PlayState),
+    Accounts,
+    Launch,
+}
+
+fn render(path: &str, size: [u32; 2], screen: Screen) {
     reset_atlas();
     let mut atlas =
         HudAtlas::build(std::path::Path::new("/nonexistent/volt-preview")).expect("atlas");
@@ -89,42 +94,26 @@ fn render(path: &str, size: [u32; 2], play: PlayState) {
     {
         let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
         let (w, h) = (ui.w, ui.h);
-        world::draw_scene(
-            &mut ui,
-            w,
-            h,
-            3.0,
-            Scene {
-                night: true,
-                gate: true,
-                accent: world::GOLD,
-                shade: 0,
-            },
-        );
-        ui.blocky = true;
-        let view = HomeView {
-            player: "Steve",
-            account_kind: "Offline",
-            profile: 0,
-            played: "0 h",
-            play,
-            error: None,
-        };
-        let layout = world::home(&mut ui, w, h, 0.8, world::GOLD, &view);
-        // Stand-in for the Android 3D player model.
-        let [x, y, aw, ah] = layout.avatar.unwrap_or([0.0; 4]);
-        let u = (ah / 34.0).min(7.0);
-        let (cx, base) = (x + aw / 2.0, y + ah);
-        for (dx, dy, bw, bh, c) in [
-            (-4.0, 32.0, 8.0, 8.0, 0xb98a6a),
-            (-4.0, 32.0, 8.0, 2.5, 0x3b2418),
-            (-4.0, 24.0, 8.0, 12.0, 0x5b2fb0),
-            (-8.0, 24.0, 4.0, 12.0, 0x4a2590),
-            (4.0, 24.0, 4.0, 12.0, 0x4a2590),
-            (-4.0, 12.0, 3.9, 12.0, 0x24304f),
-            (0.1, 12.0, 3.9, 12.0, 0x1d2742),
-        ] {
-            ui.rounded(cx + dx * u, base - dy * u, bw * u, bh * u, 0.0, hex(c, 255));
+        match screen {
+            Screen::Home(play) => {
+                world::background(&mut ui, w, h);
+                let view = HomeView {
+                    player: "Steve",
+                    account_kind: "Offline",
+                    profile: 0,
+                    played: "0 h",
+                    play,
+                    error: None,
+                    note: "",
+                    resolution: 75,
+                    screen: size,
+                };
+                world::home(&mut ui, w, h, world::GOLD, &view);
+            }
+            Screen::Accounts => {
+                world::account_choice(&mut ui, w, h, world::GOLD);
+            }
+            Screen::Launch => world::launch_overlay(&mut ui, w, h, 0.6, world::GOLD),
         }
         ui.finish();
     }
@@ -163,19 +152,26 @@ fn render(path: &str, size: [u32; 2], play: PlayState) {
 
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| ".".to_owned());
-    render(
-        &format!("{dir}/volt-home-landscape.png"),
-        [2400, 1080],
-        PlayState::Ready,
-    );
-    render(
-        &format!("{dir}/volt-home-installing.png"),
-        [1600, 720],
-        PlayState::Installing(0.45),
-    );
-    render(
-        &format!("{dir}/volt-home-portrait.png"),
-        [1080, 2400],
-        PlayState::Download,
-    );
+    for (name, size, screen) in [
+        (
+            "home-landscape",
+            [2400, 1080],
+            Screen::Home(PlayState::Ready),
+        ),
+        (
+            "home-installing",
+            [1600, 720],
+            Screen::Home(PlayState::Installing(0.45)),
+        ),
+        (
+            "home-portrait",
+            [1080, 2400],
+            Screen::Home(PlayState::Download),
+        ),
+        ("accounts-landscape", [2400, 1080], Screen::Accounts),
+        ("accounts-portrait", [1080, 2400], Screen::Accounts),
+        ("launch", [2400, 1080], Screen::Launch),
+    ] {
+        render(&format!("{dir}/volt-{name}.png"), size, screen);
+    }
 }

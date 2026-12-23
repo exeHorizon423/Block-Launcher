@@ -86,14 +86,8 @@ pub(super) struct Launcher {
     pub(super) pending_play: bool,
     /// When the launch screen started; set only for a launch that has no download to wait for.
     pub(super) launch_anim: Option<Instant>,
-    /// The BLOCK intro over the launcher: `(clock start, faster version)`. The
-    /// clock starts with the first drawn frame, so slow start-up never eats it.
-    pub(super) intro: Option<(Option<Instant>, bool)>,
-    /// When the one-time "downloading music" screen of the first start began.
-    pub(super) gate_clock: Option<Instant>,
-    /// The first-run "custom background?" question has not been answered yet.
-    pub(super) bg_setup_pending: bool,
-    pub(super) edition_notice_pending: bool,
+    /// The first-run "which account?" question has not been answered yet.
+    pub(super) account_setup_pending: bool,
     /// Wallpaper parallax: the tilt target and the smoothed value shown, each -1..=1.
     pub(super) parallax: [f32; 2],
     pub(super) parallax_shown: [f32; 2],
@@ -229,8 +223,7 @@ impl Launcher {
             catalog.config.renderer.graphics_api(),
         );
         horizon_client::sprites::set_low_detail(catalog.config.low_detail_textures);
-        let bg_setup_pending = !home.join(pages::BACKGROUND_SETUP_MARKER).exists();
-        let edition_notice_pending = !home.join(pages::EDITION_NOTICE_MARKER).exists();
+        let account_setup_pending = !home.join(pages::ACCOUNT_SETUP_MARKER).exists();
         let update_check_rx = Some(crate::volt_updater::spawn_startup_check(home.clone()));
         crate::configure_input_mode(catalog.config.input_host);
         crate::device_runtime::configure(catalog.config.device);
@@ -293,10 +286,7 @@ impl Launcher {
             controls_studio: Default::default(),
             pending_play: false,
             launch_anim: None,
-            intro: Some((None, false)),
-            gate_clock: None,
-            bg_setup_pending,
-            edition_notice_pending,
+            account_setup_pending,
             parallax: [0.0; 2],
             parallax_shown: [0.0; 2],
             parallax_at: Instant::now(),
@@ -357,8 +347,6 @@ impl Launcher {
         self.pending_focus = None;
         self.pending_play = false;
         self.launch_anim = None;
-        // Coming back from a game never replays the intro; only a fresh launch does.
-        self.intro = None;
         self.pending_activate = None;
         self.pending_escape = false;
         self.transition_guard_until = None;
@@ -784,7 +772,6 @@ impl ApplicationHandler for Launcher {
     }
     fn suspended(&mut self, events: &ActiveEventLoop) {
         crate::diagnostics::heartbeat("suspended", || serde_json::json!({}));
-        crate::platform::INTRO_SOUND_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
         if self.game.is_some() {
             let _ = self.run_game_guarded(events, |game| game.suspended(events));
             return;

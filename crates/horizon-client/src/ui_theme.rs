@@ -281,7 +281,7 @@ impl Cache {
     fn volt_logo(&mut self, atlas: &HudAtlas) -> Option<Rect> {
         self.png_image(atlas, Key::VoltLogo, include_bytes!("volt_logo.png"))
     }
-    /// The real BLOCK Launcher app icon (the launcher's own icon, scaled to 192 px).
+    /// The real launcher app icon (the launcher's own icon, scaled to 192 px).
     fn app_icon(&mut self, atlas: &HudAtlas) -> Option<Rect> {
         self.png_image(atlas, Key::AppIcon, include_bytes!("app_icon.png"))
     }

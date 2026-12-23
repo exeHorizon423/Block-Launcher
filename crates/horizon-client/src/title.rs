@@ -99,7 +99,7 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
         64.0,
     );
     // The edition line under the logo, set as plain text in the game's own font.
-    let edition = "Minecraft Block Edition";
+    let edition = "Minecraft Rust Edition";
     let ew = HudBatch::text_width(atlas, edition);
     // Set at the vanilla edition banner's size (it is 128 wide) rather than
     // at the 8-pixel text size, so it reads clearly under the logo.
@@ -1983,7 +1983,7 @@ impl Title {
                     h,
                     self.started.elapsed().as_secs_f32(),
                 );
-                let version = format!("Minecraft Block Edition {}", horizon_core::VANILLA_VERSION);
+                let version = format!("Minecraft Rust Edition {}", horizon_core::VANILLA_VERSION);
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
@@ -3757,7 +3757,7 @@ mod classic_tests {
         assert_eq!(batch.vertices[0].pos, [cx - 128.0, 30.0]);
         assert_eq!(batch.vertices[2].pos, [cx + 128.0, 74.0]);
         assert_eq!(batch.vertices[2].uv, [1.0, 44.0 / 64.0]);
-        // The edition line is plain text ("Minecraft Block Edition") under the logo, centred on it.
+        // The edition line is plain text ("Minecraft Rust Edition") under the logo, centred on it.
         let edition = &batch.vertices[6..batch.vertices.len().min(6 + 6 * 23 * 2)];
         assert!(edition.iter().all(|v| v.pos[1] >= 74.0));
         for i in 0..3 {
