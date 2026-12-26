@@ -1,0 +1,21 @@
+name: ChromaHunt plugin
+on:
+  push:
+    branches: [plugin/chromahunt]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Build
+        run: mvn -B -q -f plugins/chromahunt/pom.xml package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChromaHunt-plugin
+          path: plugins/chromahunt/target/ChromaHunt-*.jar

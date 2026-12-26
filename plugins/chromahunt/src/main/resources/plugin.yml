@@ -1,0 +1,15 @@
+name: ChromaHunt
+version: '${project.version}'
+main: dev.chromahunt.ChromaHuntPlugin
+api-version: '26.1'
+description: A timed colour-and-block hunt. Find the block or lose your chunk.
+commands:
+  chromahunt:
+    description: Control ChromaHunt rounds
+    usage: /<command> <start|stop|status|reload>
+    aliases: [ch]
+    permission: chromahunt.admin
+permissions:
+  chromahunt.admin:
+    description: Start, stop and reload ChromaHunt
+    default: op
