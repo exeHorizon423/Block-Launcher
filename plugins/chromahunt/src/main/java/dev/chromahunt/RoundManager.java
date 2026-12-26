@@ -102,7 +102,7 @@ final class RoundManager {
                 if (state == State.IDLE && !pool.isEmpty() && participants().size() >= minPlayers()) {
                     beginSpin();
                 }
-            }, 100L);
+            }, 20L);
         }
     }
 
@@ -168,6 +168,10 @@ final class RoundManager {
         bar.progress(1.0f);
         for (Player p : participants()) show(p);
 
+        if (plugin.getConfig().getInt("spin-seconds", 0) <= 0) {
+            finishSpin(); // colour shows immediately
+            return;
+        }
         final int spinTicks = Math.max(20, plugin.getConfig().getInt("spin-seconds", 4) * 20);
         task = new BukkitRunnable() {
             int t = 0;
@@ -212,7 +216,7 @@ final class RoundManager {
             p.showTitle(title);
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.0f);
         }
-        totalTicks = Math.max(20, plugin.getConfig().getInt("round-seconds", 60) * 20);
+        totalTicks = Math.max(20, plugin.getConfig().getInt("round-seconds", 40) * 20);
         remainingTicks = totalTicks;
         state = State.RUNNING;
         task = new BukkitRunnable() {
@@ -316,7 +320,7 @@ final class RoundManager {
     private void afterClear() {
         destroying = false;
         state = State.PAUSE;
-        int pause = Math.max(1, plugin.getConfig().getInt("pause-seconds", 20)) * 20;
+        int pause = Math.max(1, plugin.getConfig().getInt("pause-seconds", 1) * 20);
         task = new BukkitRunnable() {
             @Override
             public void run() {
@@ -412,6 +416,7 @@ final class RoundManager {
         /** True when someone in this chunk found the colour: blocks of it stay. */
         boolean keepColor;
         int y;
+        final boolean keepBedrock = plugin.getConfig().getBoolean("keep-bedrock", false);
 
         ClearJob(Chunk chunk) {
             this.chunk = chunk;
@@ -426,7 +431,7 @@ final class RoundManager {
                     for (int z = 0; z < 16; z++) {
                         Block b = chunk.getBlock(x, y, z);
                         Material m = b.getType();
-                        if (m.isAir() || m == Material.BEDROCK || (keepColor && color.matches(m))) continue;
+                        if (m.isAir() || (m == Material.BEDROCK && keepBedrock) || (keepColor && color.matches(m))) continue;
                         b.setType(Material.AIR, false);
                     }
                 }

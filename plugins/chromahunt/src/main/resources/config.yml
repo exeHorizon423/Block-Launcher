@@ -1,11 +1,11 @@
 # ChromaHunt configuration
 
 # Seconds players have to find the colour once it is chosen.
-round-seconds: 60
-# Seconds the colour spinner runs before it stops on one colour.
-spin-seconds: 4
+round-seconds: 40
+# Seconds the colour spinner runs. 0 = the colour shows at once, no spinner.
+spin-seconds: 0
 # Seconds to wait after a round ends before the next one can start.
-pause-seconds: 20
+pause-seconds: 1
 
 # Start a round automatically when a player joins and nothing is running.
 auto-start-on-join: true
@@ -102,3 +102,6 @@ colors:
     name: CYAN
     rgb: "55FFFF"
     keywords: [CYAN, DIAMOND, PRISMARINE]
+
+# true = bedrock stays (no void). false = chunks vanish all the way into the void.
+keep-bedrock: false
