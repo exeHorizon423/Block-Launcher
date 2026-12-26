@@ -7,7 +7,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Chunk;
 import org.bukkit.GameMode;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -19,6 +18,7 @@ import org.bukkit.util.BoundingBox;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,9 +40,9 @@ final class RoundManager {
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1.0f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
     private final Set<UUID> shown = new HashSet<>();
 
-    private BlockPool pool;
+    private ColorPool pool;
     private State state = State.IDLE;
-    private Material target;
+    private ColorPool.HuntColor target;
     private int totalTicks;
     private int remainingTicks;
     private BukkitTask task;
@@ -56,9 +56,9 @@ final class RoundManager {
     }
 
     void reload() {
-        pool = new BlockPool(plugin.getConfig().getStringList("blocks"), plugin.getLogger());
+        pool = new ColorPool(plugin.getConfig().getConfigurationSection("colors"), plugin.getLogger());
         if (pool.isEmpty()) {
-            plugin.getLogger().warning("No valid blocks in config.yml: rounds cannot start.");
+            plugin.getLogger().warning("No valid colours in config.yml: rounds cannot start.");
         }
     }
 
@@ -89,7 +89,7 @@ final class RoundManager {
 
     /** Returns an error message, or null when the round started. */
     String startNow() {
-        if (pool.isEmpty()) return "No valid blocks in config.yml.";
+        if (pool.isEmpty()) return "No valid colours in config.yml.";
         if (state != State.IDLE && state != State.PAUSE) return "A round is already running.";
         if (participants().isEmpty()) return "No eligible players are online.";
         cancelTask();
@@ -116,9 +116,8 @@ final class RoundManager {
     String status() {
         return switch (state) {
             case IDLE -> "Idle. Waiting for a round to start.";
-            case SPINNING -> "Choosing the block...";
-            case RUNNING -> "Running: find " + target.name().toLowerCase(Locale.ROOT).replace('_', ' ')
-                    + ", " + (remainingTicks / 20) + "s left.";
+            case SPINNING -> "Choosing the colour...";
+            case RUNNING -> "Running: find a " + target.name() + " block, " + (remainingTicks / 20) + "s left.";
             case RESOLVING -> "Time is up: chunks are vanishing.";
             case PAUSE -> "Pause before the next round.";
         };
@@ -129,7 +128,7 @@ final class RoundManager {
     private void beginSpin() {
         state = State.SPINNING;
         target = pool.all().get(random.nextInt(pool.all().size()));
-        bar.name(Component.text("Choosing a block...", NamedTextColor.WHITE));
+        bar.name(Component.text("Choosing a colour...", NamedTextColor.WHITE));
         bar.color(BossBar.Color.WHITE);
         bar.progress(1.0f);
         for (Player p : participants()) show(p);
@@ -138,7 +137,7 @@ final class RoundManager {
         task = new BukkitRunnable() {
             int t = 0;
             int nextAt = 0;
-            Material last = null;
+            ColorPool.HuntColor last = null;
 
             @Override
             public void run() {
@@ -148,14 +147,14 @@ final class RoundManager {
                     return;
                 }
                 if (t >= nextAt) {
-                    Material m;
+                    ColorPool.HuntColor m;
                     do {
                         m = pool.all().get(random.nextInt(pool.all().size()));
                     } while (m == last && pool.all().size() > 1);
                     last = m;
                     Title title = Title.title(
-                            BlockPool.label(m).decorate(TextDecoration.BOLD),
-                            Component.text("Find this block", NamedTextColor.GRAY),
+                            m.banner(),
+                            Component.text("Find a block of this colour", NamedTextColor.GRAY),
                             Title.Times.times(Duration.ZERO, Duration.ofMillis(400), Duration.ZERO));
                     for (Player p : participants()) {
                         p.showTitle(title);
@@ -171,7 +170,7 @@ final class RoundManager {
 
     private void finishSpin() {
         Title title = Title.title(
-                BlockPool.label(target).decorate(TextDecoration.BOLD),
+                target.banner(),
                 Component.text("Find it before time runs out!", NamedTextColor.YELLOW),
                 Title.Times.times(Duration.ZERO, Duration.ofSeconds(3), Duration.ofMillis(500)));
         for (Player p : participants()) {
@@ -189,8 +188,9 @@ final class RoundManager {
                 if (remainingTicks % 20 == 0) {
                     int secs = remainingTicks / 20;
                     for (Player p : participants()) {
-                        p.sendActionBar(Component.text("Find ", NamedTextColor.GRAY)
-                                .append(BlockPool.label(target)));
+                        p.sendActionBar(Component.text("Find a ", NamedTextColor.GRAY)
+                                .append(target.plain())
+                                .append(Component.text(" block", NamedTextColor.GRAY)));
                         if (secs > 0 && secs <= 5) {
                             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.0f + (5 - secs) * 0.15f);
                         }
@@ -211,7 +211,7 @@ final class RoundManager {
         bar.progress(progress);
         bar.color(progress > 0.5f ? BossBar.Color.GREEN : progress > 0.2f ? BossBar.Color.YELLOW : BossBar.Color.RED);
         bar.name(Component.text("Find ", NamedTextColor.WHITE)
-                .append(BlockPool.label(target))
+                .append(target.plain())
                 .append(Component.text("  -  " + secs / 60 + ":" + String.format("%02d", secs % 60), NamedTextColor.WHITE)));
     }
 
@@ -222,16 +222,27 @@ final class RoundManager {
         bar.color(BossBar.Color.RED);
 
         Map<String, ClearJob> byChunk = new LinkedHashMap<>();
+        List<Block> support = new ArrayList<>();
         for (Player p : participants()) {
-            boolean found = standingOnTarget(p);
+            List<Block> under = supportBlocks(p);
+            support.addAll(under);
+            boolean found = false;
+            for (Block b : under) {
+                if (target.matches(b.getType())) found = true;
+            }
             p.showTitle(Title.title(
                     Component.text("TIME IS UP", NamedTextColor.RED, TextDecoration.BOLD),
-                    found ? Component.text("You found it. Your block stays.", NamedTextColor.GREEN)
+                    found ? Component.text("You found " + target.name() + ". Your chunk keeps it.", NamedTextColor.GREEN)
                           : Component.text("Not found. Your chunk is vanishing...", NamedTextColor.RED),
                     Title.Times.times(Duration.ZERO, Duration.ofSeconds(2), Duration.ofMillis(500))));
             p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.4f, 1.4f);
             Chunk c = p.getLocation().getChunk();
-            byChunk.putIfAbsent(c.getWorld().getUID() + ":" + c.getX() + ":" + c.getZ(), new ClearJob(c));
+            byChunk.putIfAbsent(chunkKey(c.getWorld(), c.getX(), c.getZ()), new ClearJob(c));
+        }
+        // The blocks under each player are never removed, so nobody falls into the void.
+        for (Block b : support) {
+            ClearJob job = byChunk.get(chunkKey(b.getWorld(), b.getX() >> 4, b.getZ() >> 4));
+            if (job != null) job.keep(b);
         }
         jobs.addAll(byChunk.values());
         for (ClearJob job : jobs) {
@@ -275,18 +286,35 @@ final class RoundManager {
 
     // ----------------------------------------------------------------- helpers
 
-    private boolean standingOnTarget(Player p) {
+    private static String chunkKey(World w, int cx, int cz) {
+        return w.getUID() + ":" + cx + ":" + cz;
+    }
+
+    /**
+     * The solid blocks a player is standing on (or would land on, if mid-jump):
+     * one under each corner and the middle of their feet, searched a few blocks down.
+     */
+    private List<Block> supportBlocks(Player p) {
         World w = p.getWorld();
         BoundingBox box = p.getBoundingBox();
-        double y = box.getMinY() - 0.1;
-        double[] xs = {box.getMinX(), box.getMaxX()};
-        double[] zs = {box.getMinZ(), box.getMaxZ()};
+        double[] xs = {box.getMinX(), box.getMaxX(), (box.getMinX() + box.getMaxX()) / 2};
+        double[] zs = {box.getMinZ(), box.getMaxZ(), (box.getMinZ() + box.getMaxZ()) / 2};
+        List<Block> out = new ArrayList<>();
         for (double x : xs) {
             for (double z : zs) {
-                if (new Location(w, x, y, z).getBlock().getType() == target) return true;
+                int bx = (int) Math.floor(x);
+                int bz = (int) Math.floor(z);
+                int top = (int) Math.floor(box.getMinY() - 0.1);
+                for (int y = top; y >= Math.max(w.getMinHeight(), top - 6); y--) {
+                    Block b = w.getBlockAt(bx, y, bz);
+                    if (!b.getType().isAir() && !b.isLiquid() && !b.isPassable()) {
+                        if (!out.contains(b)) out.add(b);
+                        break;
+                    }
+                }
             }
         }
-        return p.getLocation().getBlock().getType() == target;
+        return out;
     }
 
     private List<Player> participants() {
@@ -341,6 +369,7 @@ final class RoundManager {
     /** Clears one chunk from the top down, a few layers per tick. */
     private final class ClearJob {
         final Chunk chunk;
+        final Set<Long> kept = new HashSet<>();
         int y;
 
         ClearJob(Chunk chunk) {
@@ -348,17 +377,24 @@ final class RoundManager {
             this.y = chunk.getWorld().getMaxHeight() - 1;
         }
 
+        private long pack(int x, int y, int z) {
+            return ((long) y << 8) | ((long) (x & 15) << 4) | (z & 15);
+        }
+
+        void keep(Block b) {
+            kept.add(pack(b.getX(), b.getY(), b.getZ()));
+        }
+
         /** Returns true when the whole chunk is done. */
-        boolean step(Material keep, int layers) {
+        boolean step(ColorPool.HuntColor color, int layers) {
             int min = chunk.getWorld().getMinHeight();
             for (int i = 0; i < layers && y >= min; i++, y--) {
                 for (int x = 0; x < 16; x++) {
                     for (int z = 0; z < 16; z++) {
                         Block b = chunk.getBlock(x, y, z);
                         Material m = b.getType();
-                        if (m != keep && !m.isAir()) {
-                            b.setType(Material.AIR, false);
-                        }
+                        if (m.isAir() || color.matches(m) || kept.contains(pack(x, y, z))) continue;
+                        b.setType(Material.AIR, false);
                     }
                 }
             }

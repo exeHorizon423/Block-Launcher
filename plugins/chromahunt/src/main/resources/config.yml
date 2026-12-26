@@ -1,8 +1,8 @@
 # ChromaHunt configuration
 
-# Seconds players have to find the block once it is chosen.
+# Seconds players have to find the colour once it is chosen.
 round-seconds: 60
-# Seconds the colour/name spinner runs before it stops on the block.
+# Seconds the colour spinner runs before it stops on one colour.
 spin-seconds: 4
 # Seconds to wait after a round ends before the next one can start.
 pause-seconds: 20
@@ -21,30 +21,70 @@ worlds: []
 game-modes: [SURVIVAL, ADVENTURE, CREATIVE]
 
 # How many vertical layers of a chunk are cleared per server tick.
-# Lower = gentler on the server, higher = the chunk vanishes faster.
 clear-layers-per-tick: 24
 
-# The blocks a round can ask for. Use Bukkit material names.
-# Replace this list with any blocks you like (for example coloured concrete
-# or wool if players build a hunting arena).
-blocks:
-  - COAL_ORE
-  - DEEPSLATE_COAL_ORE
-  - IRON_ORE
-  - COPPER_ORE
-  - GOLD_ORE
-  - LAPIS_ORE
-  - REDSTONE_ORE
-  - EMERALD_ORE
-  - DIAMOND_ORE
-  - GRASS_BLOCK
-  - DIRT
-  - SAND
-  - GRAVEL
-  - CLAY
-  - SNOW_BLOCK
-  - OAK_LOG
-  - STONE
-  - DEEPSLATE
-  - NETHERRACK
-  - OBSIDIAN
+# The colours a round can ask for.
+#   name      what players see
+#   rgb       the colour of the text on screen (hex)
+#   keywords  a block counts as this colour when its Bukkit name contains one of these words
+#   exclude   ...unless its name also contains one of these words
+# At the end of a round every block that is NOT of the chosen colour vanishes,
+# except the blocks each player is standing on, so nobody falls into the void.
+colors:
+  green:
+    name: GREEN
+    rgb: "55FF55"
+    keywords: [GREEN, LIME, EMERALD, MOSS, GRASS_BLOCK, LEAVES, CACTUS, SLIME]
+  yellow:
+    name: YELLOW
+    rgb: "FFDD33"
+    keywords: [YELLOW, SAND, GOLD, HAY_BLOCK, GLOWSTONE, SPONGE, HONEY]
+    exclude: [RED_SAND]
+  red:
+    name: RED
+    rgb: "FF5555"
+    keywords: [RED, REDSTONE, NETHERRACK, CRIMSON]
+    exclude: [RED_SAND]
+  blue:
+    name: BLUE
+    rgb: "5577FF"
+    keywords: [BLUE, LAPIS, WARPED]
+    exclude: [LIGHT_BLUE]
+  light-blue:
+    name: LIGHT BLUE
+    rgb: "88CCFF"
+    keywords: [LIGHT_BLUE, ICE, SNOW_BLOCK]
+  black:
+    name: BLACK
+    rgb: "777777"
+    keywords: [BLACK, COAL, OBSIDIAN, DEEPSLATE]
+  white:
+    name: WHITE
+    rgb: "FFFFFF"
+    keywords: [WHITE, QUARTZ, SNOW, BONE_BLOCK, CALCITE]
+    exclude: [SNOW_BLOCK]
+  orange:
+    name: ORANGE
+    rgb: "FF9933"
+    keywords: [ORANGE, COPPER, PUMPKIN, RED_SAND]
+  purple:
+    name: PURPLE
+    rgb: "AA55FF"
+    keywords: [PURPLE, AMETHYST, MAGENTA, CHORUS]
+  pink:
+    name: PINK
+    rgb: "FF88CC"
+    keywords: [PINK, CHERRY]
+  brown:
+    name: BROWN
+    rgb: "C08040"
+    keywords: [BROWN, DIRT, MUD, PODZOL, _LOG, CLAY]
+  gray:
+    name: GRAY
+    rgb: "BBBBBB"
+    keywords: [GRAY, STONE, ANDESITE, DIORITE, GRAVEL, IRON]
+    exclude: [LIGHT_BLUE, SANDSTONE, DEEPSLATE]
+  cyan:
+    name: CYAN
+    rgb: "55FFFF"
+    keywords: [CYAN, DIAMOND, PRISMARINE]
