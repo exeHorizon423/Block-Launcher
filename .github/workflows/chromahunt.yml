@@ -13,9 +13,6 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: List Paper API versions
-        run: |
-          curl -fsS https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/maven-metadata.xml | grep -o "<version>26\.[0-9.a-z-]*</version>" | sed 's/<[^>]*>//g' | grep -E "^26\.3" | tail -20
       - name: Build
         run: mvn -B -q -f plugins/chromahunt/pom.xml package
       - uses: actions/upload-artifact@v4

@@ -3,6 +3,7 @@ package dev.chromahunt;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Chunk;
@@ -12,6 +13,7 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
@@ -29,16 +31,23 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * One round: a spinner picks a block, everybody gets a time limit to find it,
- * then every chunk that holds a player loses every block except that one.
+ * One round: a spinner picks a colour, everybody gets a time limit to find a block
+ * of it, then every chunk that holds a player vanishes (down to bedrock).
  */
 final class RoundManager {
     private enum State { IDLE, SPINNING, RUNNING, RESOLVING, PAUSE }
 
+    private static final TextColor GREEN = TextColor.color(0x55FF55);
+    private static final TextColor YELLOW = TextColor.color(0xFFDD33);
+    private static final TextColor RED = TextColor.color(0xFF3333);
+
     private final ChromaHuntPlugin plugin;
+    private final Consent consent;
     private final Random random = new Random();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1.0f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
     private final Set<UUID> shown = new HashSet<>();
+    /** Players who take no fall damage until the given time (ms). */
+    private final Map<UUID, Long> fallSafe = new HashMap<>();
 
     private ColorPool pool;
     private State state = State.IDLE;
@@ -50,8 +59,9 @@ final class RoundManager {
     private boolean destroying;
     private final List<ClearJob> jobs = new ArrayList<>();
 
-    RoundManager(ChromaHuntPlugin plugin) {
+    RoundManager(ChromaHuntPlugin plugin, Consent consent) {
         this.plugin = plugin;
+        this.consent = consent;
         reload();
     }
 
@@ -65,16 +75,31 @@ final class RoundManager {
     // ------------------------------------------------------------------ events
 
     void playerJoined(Player player) {
+        boolean needsConsent = plugin.getConfig().getBoolean("require-consent", true);
+        if (needsConsent && !consent.has(player.getUniqueId())) {
+            // The pop-up, a moment after the player has loaded in.
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && !consent.has(player.getUniqueId())) {
+                    ChallengeMenu.open(player, ChallengeMenu.Stage.START);
+                }
+            }, 40L);
+            return;
+        }
+        playerReady(player);
+    }
+
+    /** A player who takes part has just arrived or just said yes. */
+    void playerReady(Player player) {
         if (state == State.RUNNING) {
             show(player);
             return;
         }
         if (state == State.IDLE && !startPending && plugin.getConfig().getBoolean("auto-start-on-join", true)) {
             startPending = true;
-            // A short wait so the player has loaded in and sees the whole spinner.
+            // A short wait so the player sees the whole spinner.
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
                 startPending = false;
-                if (state == State.IDLE && participants().size() >= minPlayers()) {
+                if (state == State.IDLE && !pool.isEmpty() && participants().size() >= minPlayers()) {
                     beginSpin();
                 }
             }, 100L);
@@ -85,13 +110,23 @@ final class RoundManager {
         hide(player);
     }
 
+    boolean isFallSafe(Player player) {
+        Long until = fallSafe.get(player.getUniqueId());
+        if (until == null) return false;
+        if (System.currentTimeMillis() > until) {
+            fallSafe.remove(player.getUniqueId());
+            return false;
+        }
+        return true;
+    }
+
     // ---------------------------------------------------------------- commands
 
     /** Returns an error message, or null when the round started. */
     String startNow() {
         if (pool.isEmpty()) return "No valid colours in config.yml.";
         if (state != State.IDLE && state != State.PAUSE) return "A round is already running.";
-        if (participants().isEmpty()) return "No eligible players are online.";
+        if (participants().isEmpty()) return "No player who accepted the challenge is online.";
         cancelTask();
         beginSpin();
         return null;
@@ -187,10 +222,13 @@ final class RoundManager {
                 updateBar();
                 if (remainingTicks % 20 == 0) {
                     int secs = remainingTicks / 20;
+                    boolean check = remainingTicks <= checkTicks();
                     for (Player p : participants()) {
-                        p.sendActionBar(Component.text("Find a ", NamedTextColor.GRAY)
-                                .append(target.plain())
-                                .append(Component.text(" block", NamedTextColor.GRAY)));
+                        p.sendActionBar(check
+                                ? Component.text("CHECK", RED, TextDecoration.BOLD)
+                                : Component.text("Find a ", NamedTextColor.GRAY)
+                                        .append(target.plain())
+                                        .append(Component.text(" block", NamedTextColor.GRAY)));
                         if (secs > 0 && secs <= 5) {
                             p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.0f + (5 - secs) * 0.15f);
                         }
@@ -205,53 +243,61 @@ final class RoundManager {
         updateBar();
     }
 
+    private int checkTicks() {
+        return Math.max(0, plugin.getConfig().getInt("check-seconds", 3)) * 20;
+    }
+
+    /** The timer text slides from green through yellow to red as the time runs out. */
+    private static TextColor timerColor(float progress) {
+        return progress > 0.5f
+                ? TextColor.lerp((progress - 0.5f) * 2f, YELLOW, GREEN)
+                : TextColor.lerp(progress * 2f, RED, YELLOW);
+    }
+
     private void updateBar() {
         float progress = Math.max(0f, Math.min(1f, remainingTicks / (float) totalTicks));
         int secs = Math.max(0, (remainingTicks + 19) / 20);
         bar.progress(progress);
         bar.color(progress > 0.5f ? BossBar.Color.GREEN : progress > 0.2f ? BossBar.Color.YELLOW : BossBar.Color.RED);
+        if (remainingTicks <= checkTicks()) {
+            bar.name(Component.text("CHECK", RED, TextDecoration.BOLD));
+            return;
+        }
         bar.name(Component.text("Find ", NamedTextColor.WHITE)
                 .append(target.plain())
-                .append(Component.text("  -  " + secs / 60 + ":" + String.format("%02d", secs % 60), NamedTextColor.WHITE)));
+                .append(Component.text("  -  " + secs / 60 + ":" + String.format("%02d", secs % 60),
+                        timerColor(progress), TextDecoration.BOLD)));
     }
 
     private void resolve() {
         state = State.RESOLVING;
-        bar.name(Component.text("Time is up!", NamedTextColor.RED));
-        bar.progress(0f);
-        bar.color(BossBar.Color.RED);
+        // The timer disappears, then the check happens.
+        hideAll();
 
         Map<String, ClearJob> byChunk = new LinkedHashMap<>();
-        List<Block> support = new ArrayList<>();
+        long safeUntil = System.currentTimeMillis()
+                + Math.max(0, plugin.getConfig().getInt("fall-protection-seconds", 30)) * 1000L;
         for (Player p : participants()) {
-            List<Block> under = supportBlocks(p);
-            support.addAll(under);
-            boolean found = false;
-            for (Block b : under) {
-                if (target.matches(b.getType())) found = true;
-            }
+            boolean found = found(p);
             p.showTitle(Title.title(
                     Component.text("TIME IS UP", NamedTextColor.RED, TextDecoration.BOLD),
-                    found ? Component.text("You found " + target.name() + ". Your chunk keeps it.", NamedTextColor.GREEN)
+                    found ? Component.text("You found " + target.name() + ".", NamedTextColor.GREEN)
                           : Component.text("Not found. Your chunk is vanishing...", NamedTextColor.RED),
                     Title.Times.times(Duration.ZERO, Duration.ofSeconds(2), Duration.ofMillis(500))));
             p.playSound(p.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.4f, 1.4f);
+            fallSafe.put(p.getUniqueId(), safeUntil);
             Chunk c = p.getLocation().getChunk();
-            byChunk.putIfAbsent(chunkKey(c.getWorld(), c.getX(), c.getZ()), new ClearJob(c));
-        }
-        // The blocks under each player are never removed, so nobody falls into the void.
-        for (Block b : support) {
-            ClearJob job = byChunk.get(chunkKey(b.getWorld(), b.getX() >> 4, b.getZ() >> 4));
-            if (job != null) job.keep(b);
+            ClearJob job = byChunk.computeIfAbsent(chunkKey(c.getWorld(), c.getX(), c.getZ()), k -> new ClearJob(c));
+            // One player who found it is enough to keep that colour in the chunk.
+            if (found) job.keepColor = true;
         }
         jobs.addAll(byChunk.values());
         for (ClearJob job : jobs) {
             job.chunk.addPluginChunkTicket(plugin);
         }
 
-        // Two seconds to read the message, then the clearing starts.
         task = new BukkitRunnable() {
-            int wait = 40;
+            int wait = Math.max(0, plugin.getConfig().getInt("vanish-delay-ticks", 10));
 
             @Override
             public void run() {
@@ -269,7 +315,6 @@ final class RoundManager {
 
     private void afterClear() {
         destroying = false;
-        hideAll();
         state = State.PAUSE;
         int pause = Math.max(1, plugin.getConfig().getInt("pause-seconds", 20)) * 20;
         task = new BukkitRunnable() {
@@ -290,35 +335,29 @@ final class RoundManager {
         return w.getUID() + ":" + cx + ":" + cz;
     }
 
-    /**
-     * The solid blocks a player is standing on (or would land on, if mid-jump):
-     * one under each corner and the middle of their feet, searched a few blocks down.
-     */
-    private List<Block> supportBlocks(Player p) {
+    /** Found = standing on a block of the colour, or carrying one anywhere in the inventory. */
+    private boolean found(Player p) {
+        for (ItemStack stack : p.getInventory().getContents()) {
+            if (stack != null && !stack.getType().isAir() && target.matches(stack.getType())) return true;
+        }
         World w = p.getWorld();
         BoundingBox box = p.getBoundingBox();
         double[] xs = {box.getMinX(), box.getMaxX(), (box.getMinX() + box.getMaxX()) / 2};
         double[] zs = {box.getMinZ(), box.getMaxZ(), (box.getMinZ() + box.getMaxZ()) / 2};
-        List<Block> out = new ArrayList<>();
+        int y = (int) Math.floor(box.getMinY() - 0.1);
         for (double x : xs) {
             for (double z : zs) {
-                int bx = (int) Math.floor(x);
-                int bz = (int) Math.floor(z);
-                int top = (int) Math.floor(box.getMinY() - 0.1);
-                for (int y = top; y >= Math.max(w.getMinHeight(), top - 6); y--) {
-                    Block b = w.getBlockAt(bx, y, bz);
-                    if (!b.getType().isAir() && !b.isLiquid() && !b.isPassable()) {
-                        if (!out.contains(b)) out.add(b);
-                        break;
-                    }
-                }
+                if (target.matches(w.getBlockAt((int) Math.floor(x), y, (int) Math.floor(z)).getType())) return true;
             }
         }
-        return out;
+        // Standing inside a block of the colour (a carpet or a layer of snow).
+        return target.matches(p.getLocation().getBlock().getType());
     }
 
+    /** Players who said yes (or everyone, when consent is off), in the game worlds and game modes. */
     private List<Player> participants() {
         List<String> worlds = plugin.getConfig().getStringList("worlds");
+        boolean needsConsent = plugin.getConfig().getBoolean("require-consent", true);
         Set<GameMode> modes = new HashSet<>();
         for (String s : plugin.getConfig().getStringList("game-modes")) {
             try {
@@ -331,6 +370,7 @@ final class RoundManager {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (p.getGameMode() == GameMode.SPECTATOR || !modes.contains(p.getGameMode())) continue;
             if (!worlds.isEmpty() && !worlds.contains(p.getWorld().getName())) continue;
+            if (needsConsent && !consent.has(p.getUniqueId())) continue;
             out.add(p);
         }
         return out;
@@ -366,23 +406,16 @@ final class RoundManager {
         destroying = false;
     }
 
-    /** Clears one chunk from the top down, a few layers per tick. */
+    /** Clears one chunk from the top down, a few layers per tick. Bedrock always stays. */
     private final class ClearJob {
         final Chunk chunk;
-        final Set<Long> kept = new HashSet<>();
+        /** True when someone in this chunk found the colour: blocks of it stay. */
+        boolean keepColor;
         int y;
 
         ClearJob(Chunk chunk) {
             this.chunk = chunk;
             this.y = chunk.getWorld().getMaxHeight() - 1;
-        }
-
-        private long pack(int x, int y, int z) {
-            return ((long) y << 8) | ((long) (x & 15) << 4) | (z & 15);
-        }
-
-        void keep(Block b) {
-            kept.add(pack(b.getX(), b.getY(), b.getZ()));
         }
 
         /** Returns true when the whole chunk is done. */
@@ -393,7 +426,7 @@ final class RoundManager {
                     for (int z = 0; z < 16; z++) {
                         Block b = chunk.getBlock(x, y, z);
                         Material m = b.getType();
-                        if (m.isAir() || color.matches(m) || kept.contains(pack(x, y, z))) continue;
+                        if (m.isAir() || m == Material.BEDROCK || (keepColor && color.matches(m))) continue;
                         b.setType(Material.AIR, false);
                     }
                 }

@@ -20,6 +20,18 @@ worlds: []
 # Game modes that take part. Spectators never do.
 game-modes: [SURVIVAL, ADVENTURE, CREATIVE]
 
+# Seconds before the end when the bar turns red and says CHECK.
+check-seconds: 3
+# Ticks between the timer disappearing and the chunks starting to vanish.
+vanish-delay-ticks: 10
+# Seconds after a round that fall damage is switched off for the players who were in it
+# (a vanished chunk is a long fall down to bedrock).
+fall-protection-seconds: 30
+
+# Ask each player once ("Start the Game Challenge" > "Are you sure?") before they take part.
+# Players who have not said yes never lose a chunk.
+require-consent: true
+
 # How many vertical layers of a chunk are cleared per server tick.
 clear-layers-per-tick: 24
 
@@ -28,8 +40,10 @@ clear-layers-per-tick: 24
 #   rgb       the colour of the text on screen (hex)
 #   keywords  a block counts as this colour when its Bukkit name contains one of these words
 #   exclude   ...unless its name also contains one of these words
-# At the end of a round every block that is NOT of the chosen colour vanishes,
-# except the blocks each player is standing on, so nobody falls into the void.
+# At the end of a round, in every chunk that holds a player:
+#   found the colour (standing on a block of it, or carrying one)  -> everything vanishes except blocks of that colour
+#   did not find it                                                -> the whole chunk vanishes
+# Bedrock always stays, so nobody falls into the void.
 colors:
   green:
     name: GREEN
